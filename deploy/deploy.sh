@@ -27,6 +27,9 @@ if [ -z "${QUIZ_DEPLOY_PULLED:-}" ]; then
   exec "$APP/deploy/deploy.sh" "$@"
 fi
 
+log "Back up the database before changing anything"
+"$APP/deploy/backup.sh" predeploy
+
 log "Install dependencies"
 # --include=dev: the build needs TypeScript, Vite, tsx and the Prisma CLI even though
 # NODE_ENV=production is loaded from .env. Install scripts are limited to the

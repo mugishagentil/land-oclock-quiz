@@ -109,10 +109,24 @@ Live at **https://test.landoclock.com**. The full first-time setup is in [DEPLOY
 | API | PM2 process `landoclock-quiz-api` on `127.0.0.1:$API_PORT` ([deploy/ecosystem.config.cjs](deploy/ecosystem.config.cjs)) |
 | Nginx | [deploy/nginx/test.landoclock.com.conf](deploy/nginx/test.landoclock.com.conf) |
 | Database | Local PostgreSQL, database `landoclock_quiz` |
-| Backups | `~/landoclock-quiz/backups`, nightly at 02:30, kept 14 days ([deploy/backup.sh](deploy/backup.sh)) |
+| Backups | `~/landoclock-quiz/backups`: nightly at 02:30 and before every deploy, kept 60 days; the first of each month kept **forever** in `backups/monthly/` ([deploy/backup.sh](deploy/backup.sh)). The monthly restore test is in [deploy/restore-test.sh](deploy/restore-test.sh). |
+| Health | Every 5 minutes; restarts the API after 2 failed checks ([deploy/health-check.sh](deploy/health-check.sh)) |
+| Cron | [deploy/crontab.txt](deploy/crontab.txt) |
 
 To update the live site, push to `main` and then run this on the VPS:
 
 ```bash
 ~/landoclock-quiz/deploy.sh
 ```
+
+### Data rules: everything is kept
+- **Nothing deletes quiz data.** Trainers *archive* quizzes (hidden + closed); players and answers stay. The database also refuses deletes that would remove results.
+- On the server, only `npm run db:deploy -w @loc/api` (`prisma migrate deploy`). **Never** `migrate reset`, `db push` or `migrate dev`.
+- Migrations only add things (tables, columns). Never drop or rename columns that hold data.
+- Change a trainer password on the server with:
+
+```bash
+cd ~/landoclock-quiz/app && npm run admin:set-password -w @loc/api -- <email>
+```
+
+Trainers can also change their own password in the avatar menu → **Change password**.

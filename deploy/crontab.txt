@@ -1,0 +1,5 @@
+# Land O'clock Quiz cron jobs (root on the VPS). Installed by the one-time step in UPDATES_PLAN.md D5;
+# lines are matched by script path, so re-installing replaces them instead of duplicating.
+30 2 * * * $HOME/landoclock-quiz/app/deploy/backup.sh >> $HOME/landoclock-quiz/logs/backup.log 2>&1
+15 3 1 * * $HOME/landoclock-quiz/app/deploy/restore-test.sh >> $HOME/landoclock-quiz/logs/backup.log 2>&1
+*/5 * * * * $HOME/landoclock-quiz/app/deploy/health-check.sh >> $HOME/landoclock-quiz/logs/health.log 2>&1
