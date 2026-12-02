@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Link } from "react-router";
 import { useQuizzes } from "../../api/hooks";
 import { ShapeIcon, ShapeRow } from "../../components/game";
@@ -8,13 +9,26 @@ export const coralLink =
   "press-3d inline-flex min-h-12 items-center justify-center rounded-[var(--radius-game)] bg-brand px-6 font-bold text-white hover:bg-brand-600";
 
 export function QuizzesPage() {
-  const quizzes = useQuizzes();
+  const [showArchived, setShowArchived] = useState(false);
+  const quizzes = useQuizzes(true, showArchived);
 
   return (
     <>
       <PageTitle
-        title="Your quizzes"
-        subtitle="Upload questions, share the link, watch the scoreboard."
+        title={showArchived ? "Archived quizzes" : "Your quizzes"}
+        subtitle={
+          <span className="flex flex-wrap items-center gap-x-3 gap-y-1">
+            {showArchived ? "Hidden and closed. All results are kept." : "Upload questions, share the link, watch the scoreboard."}
+            <button
+              type="button"
+              onClick={() => setShowArchived((v) => !v)}
+              aria-pressed={showArchived}
+              className="font-bold text-white underline underline-offset-4 hover:text-white/80"
+            >
+              {showArchived ? "← Back to active quizzes" : "Show archived"}
+            </button>
+          </span>
+        }
         action={<Link to="/admin/quizzes/new" className={coralLink}>New quiz</Link>}
       />
 
@@ -25,9 +39,13 @@ export function QuizzesPage() {
       ) : quizzes.data.length === 0 ? (
         <GameCard className="py-12 text-center">
           <ShapeRow />
-          <h2 className="mt-5 text-2xl font-extrabold">No quizzes yet</h2>
-          <p className="mt-1 font-medium text-muted">Upload a CSV of questions to create your first one.</p>
-          <Link to="/admin/quizzes/new" className={`${coralLink} mt-6`}>Upload questions</Link>
+          <h2 className="mt-5 text-2xl font-extrabold">{showArchived ? "No archived quizzes" : "No quizzes yet"}</h2>
+          {!showArchived && (
+            <>
+              <p className="mt-1 font-medium text-muted">Upload a CSV of questions to create your first one.</p>
+              <Link to="/admin/quizzes/new" className={`${coralLink} mt-6`}>Upload questions</Link>
+            </>
+          )}
         </GameCard>
       ) : (
         <ul className="flex flex-col gap-2.5">

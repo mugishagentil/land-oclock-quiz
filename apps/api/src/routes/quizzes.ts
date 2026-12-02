@@ -20,11 +20,15 @@ quizzesRouter.use(requireAuth);
 
 const iso = (d: Date | null) => (d ? d.toISOString() : null);
 
-/** GET /api/quizzes: my quizzes (admins see everyone's), newest first. */
+/** GET /api/quizzes: my quizzes (admins see everyone's), newest first. ?archived=1 lists archived ones. */
 quizzesRouter.get("/", async (req, res) => {
   const user = req.user!;
+  const archived = req.query.archived === "1";
   const quizzes = await prisma.quiz.findMany({
-    where: user.role === "ADMIN" ? {} : { ownerId: user.id },
+    where: {
+      ...(user.role === "ADMIN" ? {} : { ownerId: user.id }),
+      archivedAt: archived ? { not: null } : null,
+    },
     orderBy: { createdAt: "desc" },
     include: { _count: { select: { questions: true, players: true } } },
   });
@@ -39,6 +43,7 @@ quizzesRouter.get("/", async (req, res) => {
         questionCount: q._count.questions,
         playerCount: q._count.players,
         createdAt: q.createdAt.toISOString(),
+        archivedAt: iso(q.archivedAt),
       })),
     ),
   );
@@ -67,6 +72,7 @@ quizzesRouter.get("/:id", async (req, res) => {
       status: q.status,
       createdAt: q.createdAt.toISOString(),
       closedAt: iso(q.closedAt),
+      archivedAt: iso(q.archivedAt),
       questions: q.questions.map((qq) => ({
         id: qq.id,
         position: qq.position,
@@ -78,15 +84,22 @@ quizzesRouter.get("/:id", async (req, res) => {
   );
 });
 
-/** PATCH /api/quizzes/:id: rename, or open/close. */
+/** PATCH /api/quizzes/:id: rename, open/close, or archive/restore. Archiving also closes the quiz. */
 quizzesRouter.patch("/:id", async (req, res) => {
   const body = parse(updateQuizBodySchema, req.body);
-  await findOwnedQuiz(req.user!, req.params.id);
+  const current = await findOwnedQuiz(req.user!, req.params.id);
+  const now = new Date();
   const q = await prisma.quiz.update({
     where: { id: req.params.id },
     data: {
       ...(body.title !== undefined && { title: body.title }),
-      ...(body.status !== undefined && { status: body.status, closedAt: body.status === "CLOSED" ? new Date() : null }),
+      ...(body.status !== undefined && { status: body.status, closedAt: body.status === "CLOSED" ? now : null }),
+      ...(body.archived === true && {
+        archivedAt: current.archivedAt ?? now,
+        status: "CLOSED",
+        closedAt: current.closedAt ?? now,
+      }),
+      ...(body.archived === false && { archivedAt: null }),
     },
     include: { _count: { select: { questions: true, players: true } } },
   });
@@ -99,16 +112,13 @@ quizzesRouter.patch("/:id", async (req, res) => {
       questionCount: q._count.questions,
       playerCount: q._count.players,
       createdAt: q.createdAt.toISOString(),
+      archivedAt: iso(q.archivedAt),
     }),
   );
 });
 
-/** DELETE /api/quizzes/:id: removes the quiz, its players and answers. */
-quizzesRouter.delete("/:id", async (req, res) => {
-  await findOwnedQuiz(req.user!, req.params.id);
-  await prisma.quiz.delete({ where: { id: req.params.id } });
-  res.status(204).end();
-});
+// There is deliberately no DELETE route: quizzes and their results are kept forever.
+// "Archive" (PATCH { archived: true }) hides and closes a quiz instead.
 
 async function buildResults(quizId: string): Promise<{ results: QuizResults; questionTexts: string[] }> {
   const quiz = await prisma.quiz.findUniqueOrThrow({

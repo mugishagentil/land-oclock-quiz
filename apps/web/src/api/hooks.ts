@@ -14,6 +14,7 @@ import {
   quizResultsSchema,
   quizSummarySchema,
   type AnswerBody,
+  type ChangePasswordBody,
   type CreateQuizBody,
   type LoginBody,
   type UpdateQuizBody,
@@ -68,10 +69,15 @@ export function useLogout() {
   });
 }
 
-export const useQuizzes = (enabled = true) =>
+export const useChangePassword = () =>
+  useMutation({
+    mutationFn: (body: ChangePasswordBody) => api("/auth/password", noContent, { body }),
+  });
+
+export const useQuizzes = (enabled = true, archived = false) =>
   useQuery({
-    queryKey: keys.quizzes,
-    queryFn: ({ signal }) => api("/quizzes", quizListResponseSchema, { signal }),
+    queryKey: [...keys.quizzes, archived ? "archived" : "active"],
+    queryFn: ({ signal }) => api(`/quizzes${archived ? "?archived=1" : ""}`, quizListResponseSchema, { signal }),
     enabled,
   });
 
@@ -105,13 +111,7 @@ export function useUpdateQuiz(id: string) {
   });
 }
 
-export function useDeleteQuiz() {
-  const qc = useQueryClient();
-  return useMutation({
-    mutationFn: (id: string) => api(`/quizzes/${id}`, noContent, { method: "DELETE" }),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.quizzes }),
-  });
-}
+// No useDeleteQuiz: quizzes are archived (PATCH { archived: true }), never deleted.
 
 /* ---------- students ---------- */
 
@@ -141,6 +141,12 @@ export function useJoin(code: string) {
 export const useAnswer = (code: string) =>
   useMutation({
     mutationFn: (body: AnswerBody) => api(`/play/${code}/answer`, answerResponseSchema, { body }),
+  });
+
+/** After the reveal: move on to the next question (returns the new state). */
+export const useNext = (code: string) =>
+  useMutation({
+    mutationFn: () => api(`/play/${code}/next`, playStateSchema, { method: "POST" }),
   });
 
 export const useLeaderboard = (code: string, enabled = true) =>

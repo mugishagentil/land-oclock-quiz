@@ -1,5 +1,7 @@
+import { useState } from "react";
 import { Navigate, Outlet, useLocation, useNavigate } from "react-router";
 import { useLogout, useMe } from "../../api/hooks";
+import { ChangePasswordDialog } from "../../components/ChangePassword";
 import { GameAdminShell, Spinner } from "../../components/ui";
 
 /** Guards /admin/* (except login) and adds the trainer header. */
@@ -8,6 +10,7 @@ export function AdminLayout() {
   const location = useLocation();
   const navigate = useNavigate();
   const logout = useLogout();
+  const [changingPassword, setChangingPassword] = useState(false);
 
   if (me.isPending) {
     return (
@@ -24,8 +27,10 @@ export function AdminLayout() {
     <GameAdminShell
       user={me.data}
       onLogout={() => logout.mutate(undefined, { onSuccess: () => navigate("/admin/login") })}
+      onChangePassword={() => setChangingPassword(true)}
     >
       <Outlet />
+      {changingPassword && <ChangePasswordDialog onClose={() => setChangingPassword(false)} />}
     </GameAdminShell>
   );
 }

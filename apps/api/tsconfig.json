@@ -3,8 +3,16 @@
   "compilerOptions": {
     "module": "NodeNext",
     "moduleResolution": "NodeNext",
-    "types": ["node"],
+    "types": [
+      "node"
+    ],
     "noEmit": true
   },
-  "include": ["src", "test", "prisma/seed.ts", "../../api/index.ts"]
+  "include": [
+    "src",
+    "test",
+    "prisma/seed.ts",
+    "../../api/index.ts",
+    "scripts"
+  ]
 }

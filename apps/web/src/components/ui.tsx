@@ -1,10 +1,25 @@
-import { useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type HTMLAttributes, type InputHTMLAttributes, type ReactNode } from "react";
+import {
+  useEffect,
+  useId,
+  useRef,
+  useState,
+  type ButtonHTMLAttributes,
+  type HTMLAttributes,
+  type InputHTMLAttributes,
+  type ReactNode,
+} from "react";
 import { Link, NavLink } from "react-router";
 
 const cx = (...c: Array<string | false | null | undefined>) => c.filter(Boolean).join(" ");
 
 /** Land O'clock wordmark. `tone="light"` for light backgrounds, `"dark"` for purple/dark ones. */
-export function Logo({ tone = "light", className }: { tone?: "light" | "dark"; className?: string }) {
+export function Logo({
+  tone = "light",
+  className,
+}: {
+  tone?: "light" | "dark";
+  className?: string;
+}) {
   return (
     <img
       src={tone === "light" ? "/logo-on-light.png" : "/logo-on-dark.png"}
@@ -66,18 +81,72 @@ export const gameFieldClass =
 export function GameField({
   label,
   className,
+  type,
+  id,
   ...props
 }: InputHTMLAttributes<HTMLInputElement> & { label: string }) {
+  const autoId = useId();
+  const inputId = id ?? autoId;
+  const isPassword = type === "password";
+  const [show, setShow] = useState(false);
   return (
-    <label className={cx("block text-sm font-bold", className)}>
-      {label}
-      <input {...props} className={gameFieldClass} />
-    </label>
+    <div className={cx("block text-sm font-bold", className)}>
+      <label htmlFor={inputId}>{label}</label>
+      <div className="relative">
+        <input
+          {...props}
+          id={inputId}
+          type={isPassword && show ? "text" : type}
+          className={cx(gameFieldClass, isPassword && "pr-12")}
+        />
+        {isPassword && (
+          <button
+            type="button"
+            onClick={() => setShow((v) => !v)}
+            aria-label={show ? "Hide password" : "Show password"}
+            aria-pressed={show}
+            aria-controls={inputId}
+            className="absolute top-[calc(50%+3px)] right-1 grid size-11 -translate-y-1/2 place-items-center rounded-[var(--radius-game)] text-muted hover:bg-lavender-2 hover:text-ink"
+          >
+            <EyeIcon off={show} />
+          </button>
+        )}
+      </div>
+    </div>
+  );
+}
+
+function EyeIcon({ off }: { off: boolean }) {
+  return (
+    <svg
+      viewBox="0 0 24 24"
+      className="size-5"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth="2"
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      aria-hidden="true"
+    >
+      <path d="M2 12s3.6-7 10-7 10 7 10 7-3.6 7-10 7S2 12 2 12z" />
+      <circle cx="12" cy="12" r="3" />
+      {off && <path d="M3 3l18 18" />}
+    </svg>
   );
 }
 
 /** Big white title on the purple background, optional subtitle and one main action. */
-export function PageTitle({ title, subtitle, action, back }: { title: ReactNode; subtitle?: ReactNode; action?: ReactNode; back?: { to: string; label: string } }) {
+export function PageTitle({
+  title,
+  subtitle,
+  action,
+  back,
+}: {
+  title: ReactNode;
+  subtitle?: ReactNode;
+  action?: ReactNode;
+  back?: { to: string; label: string };
+}) {
   return (
     <div className="mb-6 text-white">
       {back && (
@@ -87,7 +156,9 @@ export function PageTitle({ title, subtitle, action, back }: { title: ReactNode;
       )}
       <div className="mt-1 flex flex-wrap items-end justify-between gap-4">
         <div className="min-w-0">
-          <h1 className="text-3xl font-extrabold drop-shadow-[0_2px_0_rgba(0,0,0,0.15)] sm:text-4xl">{title}</h1>
+          <h1 className="text-3xl font-extrabold drop-shadow-[0_2px_0_rgba(0,0,0,0.15)] sm:text-4xl">
+            {title}
+          </h1>
           {subtitle && <div className="mt-1 font-medium text-white/85">{subtitle}</div>}
         </div>
         {action}
@@ -128,12 +199,19 @@ export function GameAdminShell({
   children,
   user,
   onLogout,
+  onChangePassword,
 }: {
   children: ReactNode;
   user?: AccountUser;
   onLogout?: () => void;
+  onChangePassword?: () => void;
 }) {
-  const initials = user?.name.split(/\s+/).map((w) => w[0]).slice(0, 2).join("").toUpperCase();
+  const initials = user?.name
+    .split(/\s+/)
+    .map((w) => w[0])
+    .slice(0, 2)
+    .join("")
+    .toUpperCase();
   return (
     <div className="bg-game flex min-h-dvh flex-col">
       <header className="sticky top-0 z-30 bg-ink text-white shadow-[0_3px_0_rgba(0,0,0,0.2)]">
@@ -148,7 +226,16 @@ export function GameAdminShell({
               </NavLink>
             ))}
           </nav>
-          <div className="ml-auto">{user && <AccountMenu user={user} initials={initials ?? ""} onLogout={onLogout} />}</div>
+          <div className="ml-auto">
+            {user && (
+              <AccountMenu
+                user={user}
+                initials={initials ?? ""}
+                onLogout={onLogout}
+                onChangePassword={onChangePassword}
+              />
+            )}
+          </div>
         </div>
         <nav className="flex gap-1.5 overflow-x-auto px-4 pb-3 md:hidden" aria-label="Trainer">
           {NAV.map((n) => (
@@ -166,7 +253,17 @@ export function GameAdminShell({
 type AccountUser = { name: string; role: string; email?: string };
 
 /** Avatar button that opens a small account card (name, role, email, Sign out). */
-function AccountMenu({ user, initials, onLogout }: { user: AccountUser; initials: string; onLogout?: () => void }) {
+function AccountMenu({
+  user,
+  initials,
+  onLogout,
+  onChangePassword,
+}: {
+  user: AccountUser;
+  initials: string;
+  onLogout?: () => void;
+  onChangePassword?: () => void;
+}) {
   const [open, setOpen] = useState(false);
   const wrap = useRef<HTMLDivElement>(null);
   const button = useRef<HTMLButtonElement>(null);
@@ -210,32 +307,76 @@ function AccountMenu({ user, initials, onLogout }: { user: AccountUser; initials
         {initials}
       </button>
       {open && (
-        <div id={menuId} className="game-card absolute top-[calc(100%+10px)] right-0 z-40 w-64 overflow-hidden text-ink">
+        <div
+          id={menuId}
+          className="game-card absolute top-[calc(100%+10px)] right-0 z-40 w-64 overflow-hidden text-ink"
+        >
           <div className="flex items-center gap-3 px-4 py-4">
-            <span className="grid size-11 flex-none place-items-center rounded-full bg-brand text-sm font-extrabold text-white" aria-hidden="true">
+            <span
+              className="grid size-11 flex-none place-items-center rounded-full bg-brand text-sm font-extrabold text-white"
+              aria-hidden="true"
+            >
               {initials}
             </span>
             <div className="min-w-0 leading-tight">
               <p className="truncate font-extrabold">{user.name}</p>
               <p className="mt-0.5 text-sm font-semibold text-muted">{role}</p>
-              {user.email && <p className="mt-0.5 truncate text-xs font-medium text-muted">{user.email}</p>}
+              {user.email && (
+                <p className="mt-0.5 truncate text-xs font-medium text-muted">{user.email}</p>
+              )}
             </div>
           </div>
-          {onLogout && (
+          {(onLogout || onChangePassword) && (
             <div className="border-t-2 border-line p-2">
-              <button
-                type="button"
-                onClick={() => {
-                  setOpen(false);
-                  onLogout();
-                }}
-                className="flex w-full items-center gap-2 rounded-[var(--radius-game)] px-3 py-2.5 text-left text-sm font-bold text-bad hover:bg-bad/8"
-              >
-                <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
-                  <path d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11" strokeLinecap="round" strokeLinejoin="round" />
-                </svg>
-                Sign out
-              </button>
+              {onChangePassword && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    onChangePassword();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-[var(--radius-game)] px-3 py-2.5 text-left text-sm font-bold text-ink hover:bg-lavender-2"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="size-5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    aria-hidden="true"
+                  >
+                    <rect x="4" y="11" width="16" height="10" rx="2" />
+                    <path d="M8 11V8a4 4 0 0 1 8 0v3" strokeLinecap="round" />
+                  </svg>
+                  Change password
+                </button>
+              )}
+              {onLogout && (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setOpen(false);
+                    onLogout();
+                  }}
+                  className="flex w-full items-center gap-2 rounded-[var(--radius-game)] px-3 py-2.5 text-left text-sm font-bold text-bad hover:bg-bad/8"
+                >
+                  <svg
+                    viewBox="0 0 24 24"
+                    className="size-5"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth="2"
+                    aria-hidden="true"
+                  >
+                    <path
+                      d="M15 4h3a2 2 0 0 1 2 2v12a2 2 0 0 1-2 2h-3M10 17l-5-5 5-5M5 12h11"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                    />
+                  </svg>
+                  Sign out
+                </button>
+              )}
             </div>
           )}
         </div>

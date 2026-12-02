@@ -1,0 +1,64 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { changePasswordBodySchema, LIMITS } from "@loc/shared";
+import { useChangePassword } from "../api/hooks";
+import { useToast } from "./toast";
+import { Button, GameField } from "./ui";
+
+/** Game-style dialog: current password, new password twice. */
+export function ChangePasswordDialog({ onClose }: { onClose: () => void }) {
+  const change = useChangePassword();
+  const toast = useToast();
+  const [current, setCurrent] = useState("");
+  const [next, setNext] = useState("");
+  const [again, setAgain] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const box = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    box.current?.querySelector("input")?.focus();
+    const onKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
+    document.addEventListener("keydown", onKey);
+    return () => document.removeEventListener("keydown", onKey);
+  }, [onClose]);
+
+  const onSubmit = (e: FormEvent) => {
+    e.preventDefault();
+    setError(null);
+    if (next !== again) return setError("The new passwords don't match.");
+    const parsed = changePasswordBodySchema.safeParse({ currentPassword: current, newPassword: next });
+    if (!parsed.success) return setError(parsed.error.issues[0]?.message ?? "Check the fields.");
+    change.mutate(parsed.data, {
+      onSuccess: () => {
+        toast("Password changed");
+        onClose();
+      },
+      onError: (err) => setError(err.message),
+    });
+  };
+
+  return (
+    <div className="fixed inset-0 z-50 grid place-items-center bg-[#1e1e2c]/70 px-4" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
+      <div ref={box} role="dialog" aria-modal="true" aria-labelledby="cp-title" className="game-card w-full max-w-sm p-6 text-ink">
+        <h2 id="cp-title" className="text-xl font-extrabold">Change password</h2>
+        <form onSubmit={onSubmit} className="mt-4 space-y-4">
+          <GameField label="Current password" type="password" autoComplete="current-password" required value={current} onChange={(e) => setCurrent(e.target.value)} />
+          <GameField label={`New password (at least ${LIMITS.passwordMin} characters)`} type="password" autoComplete="new-password" required value={next} onChange={(e) => setNext(e.target.value)} />
+          <GameField label="New password again" type="password" autoComplete="new-password" required value={again} onChange={(e) => setAgain(e.target.value)} />
+          {error && (
+            <p role="alert" className="rounded-[var(--radius-game)] bg-bad px-3 py-2.5 text-sm font-bold text-white">
+              {error}
+            </p>
+          )}
+          <div className="flex justify-end gap-2 pt-1">
+            <Button type="button" variant="light" className="border-2 border-line" onClick={onClose}>
+              Cancel
+            </Button>
+            <Button type="submit" variant="dark" disabled={change.isPending}>
+              {change.isPending ? "Saving…" : "Save password"}
+            </Button>
+          </div>
+        </form>
+      </div>
+    </div>
+  );
+}

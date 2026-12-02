@@ -42,59 +42,121 @@ async function findPlayer(req: Request, quiz: Quiz): Promise<Player | null> {
   return player && player.quizId === quiz.id ? player : null;
 }
 
-async function rankOf(quizId: string, playerId: string) {
-  const all = await prisma.player.findMany({
-    where: { quizId },
-    select: { id: true, score: true, finishedAt: true },
-  });
+type ScoreFields = Pick<Player, "score" | "pendingPoints" | "pendingRevealAt" | "finishedAt">;
+
+/** Is this player's last answer still hidden (timer running)? */
+const isHidden = (p: Pick<Player, "pendingRevealAt">, now: Date) => !!p.pendingRevealAt && p.pendingRevealAt > now;
+
+/**
+ * What everyone else may see: points for an answer only count after its timer ends, so the
+ * projector scoreboard can't give away whether someone was right.
+ */
+function visible(p: ScoreFields, now: Date) {
+  const hidden = isHidden(p, now);
+  return {
+    score: hidden ? p.score - p.pendingPoints : p.score,
+    finishedAt: p.finishedAt && p.finishedAt <= now ? p.finishedAt : null,
+  };
+}
+
+async function rankOf(quizId: string, playerId: string, now = new Date()) {
+  const all = (
+    await prisma.player.findMany({
+      where: { quizId },
+      select: { id: true, score: true, pendingPoints: true, pendingRevealAt: true, finishedAt: true },
+    })
+  ).map((p) => ({ id: p.id, ...visible(p, now) }));
   all.sort(comparePlayers);
   return { rank: all.findIndex((p) => p.id === playerId) + 1, playersCount: all.length };
 }
 
+/** A question as this student sees it: their shuffled option order, no correctness. */
+async function playQuestion(playerId: string, questionId: string) {
+  const question = await prisma.question.findUniqueOrThrow({
+    where: { id: questionId },
+    include: { options: { select: { id: true, text: true, isCorrect: true } } },
+  });
+  const answer = await prisma.answer.upsert({
+    where: { playerId_questionId: { playerId, questionId } },
+    update: {},
+    create: { playerId, questionId, optionOrder: shuffle(question.options.map((o) => o.id)) },
+  });
+  const byId = new Map(question.options.map((o) => [o.id, o]));
+  return {
+    question,
+    answer,
+    dto: {
+      id: question.id,
+      text: question.text,
+      timeLimitSec: question.timeLimitSec,
+      options: answer.optionOrder.flatMap((id) => {
+        const o = byId.get(id);
+        return o ? [{ id: o.id, text: o.text }] : [];
+      }),
+    },
+  };
+}
+
 /**
- * The player's current screen. Serving a question creates its Answer row (server
- * servedAt + this player's option order); refreshing returns the same row, so the
- * timer keeps running and the answer order stays the same.
+ * The player's current screen:
+ *  - question  → not answered yet (serving it creates the Answer row with servedAt + option order;
+ *                a refresh returns the same row, so the timer keeps running)
+ *  - waiting   → answered, timer still running: nothing about correctness yet
+ *  - reveal    → timer over: result, until the student moves on with POST /next
+ *  - finished  → all questions done
  */
 async function currentState(quiz: Quiz, player: Player): Promise<PlayState> {
+  const now = new Date();
   const total = player.questionOrder.length;
+
+  if (player.pendingQuestionId && player.pendingRevealAt) {
+    const { question, answer, dto } = await playQuestion(player.id, player.pendingQuestionId);
+    if (now < player.pendingRevealAt) {
+      return {
+        state: "waiting",
+        index: player.currentIndex,
+        total,
+        score: visible(player, now).score,
+        question: dto,
+        pickedOptionId: answer.optionId,
+        revealAt: player.pendingRevealAt.toISOString(),
+        serverNow: now.toISOString(),
+      };
+    }
+    return {
+      state: "reveal",
+      index: player.currentIndex,
+      total,
+      question: dto,
+      pickedOptionId: answer.optionId,
+      correctOptionId: question.options.find((o) => o.isCorrect)!.id,
+      correct: answer.isCorrect,
+      points: answer.points,
+      score: player.score,
+      streak: player.streak,
+      last: player.currentIndex + 1 >= total,
+    };
+  }
+
   if (player.currentIndex >= total) {
     return {
       state: "finished",
       score: player.score,
       correctCount: player.correctCount,
       total,
-      ...(await rankOf(quiz.id, player.id)),
+      ...(await rankOf(quiz.id, player.id, now)),
     };
   }
-  const questionId = player.questionOrder[player.currentIndex]!;
-  const question = await prisma.question.findUniqueOrThrow({
-    where: { id: questionId },
-    include: { options: { select: { id: true, text: true } } },
-  });
-  const answer = await prisma.answer.upsert({
-    where: { playerId_questionId: { playerId: player.id, questionId } },
-    update: {},
-    create: { playerId: player.id, questionId, optionOrder: shuffle(question.options.map((o) => o.id)) },
-  });
-  const byId = new Map(question.options.map((o) => [o.id, o]));
+
+  const { answer, dto } = await playQuestion(player.id, player.questionOrder[player.currentIndex]!);
   return {
     state: "question",
     index: player.currentIndex,
     total,
-    score: player.score,
-    question: {
-      id: question.id,
-      text: question.text,
-      timeLimitSec: question.timeLimitSec,
-      // Only id + text: correctness never leaves the server before answering.
-      options: answer.optionOrder.flatMap((id) => {
-        const o = byId.get(id);
-        return o ? [{ id: o.id, text: o.text }] : [];
-      }),
-    },
+    score: visible(player, now).score,
+    question: dto,
     servedAt: answer.servedAt.toISOString(),
-    serverNow: new Date().toISOString(),
+    serverNow: now.toISOString(),
   };
 }
 
@@ -113,7 +175,7 @@ playRouter.post("/:code/join", rateLimit({ name: "join", max: 20, windowMs: 60_0
     res.json(out(joinResponseSchema, { player: pick(existing) }));
     return;
   }
-  if (quiz.status !== "OPEN") throw new HttpError(403, "QUIZ_CLOSED", "This quiz is closed");
+  if (quiz.status !== "OPEN" || quiz.archivedAt) throw new HttpError(403, "QUIZ_CLOSED", "This quiz is closed");
   const { nickname } = parse(joinBodySchema, req.body);
 
   const questions = await prisma.question.findMany({ where: { quizId: quiz.id }, select: { id: true } });
@@ -168,7 +230,8 @@ playRouter.post("/:code/answer", rateLimit({ name: "answer", max: 120, windowMs:
   const body = parse(answerBodySchema, req.body);
   const player = await findPlayer(req, quiz);
   if (!player) throw new HttpError(401, "NOT_JOINED", "Join the quiz first");
-  if (quiz.status === "CLOSED") throw new HttpError(403, "QUIZ_CLOSED", "This quiz is closed");
+  if (quiz.status === "CLOSED" || quiz.archivedAt) throw new HttpError(403, "QUIZ_CLOSED", "This quiz is closed");
+  if (player.pendingQuestionId) throw new HttpError(409, "ALREADY_ANSWERED", "You already answered this question");
   if (player.currentIndex >= player.questionOrder.length) {
     throw new HttpError(409, "ALREADY_ANSWERED", "You already finished this quiz");
   }
@@ -203,34 +266,77 @@ playRouter.post("/:code/answer", rateLimit({ name: "answer", max: 120, windowMs:
     });
     if (done.count === 0) throw new HttpError(409, "ALREADY_ANSWERED", "You already answered this question");
 
-    const finished = player.currentIndex + 1 >= player.questionOrder.length;
-    const updated = await tx.player.update({
+    // Points are earned now (tap time), but shown only when the timer ends.
+    const revealAt = new Date(Math.max(answer.servedAt.getTime() + limitMs, now.getTime()));
+    const last = player.currentIndex + 1 >= player.questionOrder.length;
+    await tx.player.update({
       where: { id: player.id },
       data: {
         score: { increment: pts },
         correctCount: { increment: correct ? 1 : 0 },
         streak,
-        currentIndex: { increment: 1 },
-        ...(finished && { finishedAt: now }),
+        pendingQuestionId: currentId,
+        pendingRevealAt: revealAt,
+        pendingPoints: pts,
+        ...(last && { finishedAt: revealAt }),
       },
     });
-    const correctOption = options.find((o) => o.isCorrect)!;
-    return { correct, points: pts, correctOptionId: correctOption.id, score: updated.score, streak, finished };
+    return { revealAt };
   });
 
-  res.json(out(answerResponseSchema, result));
+  res.json(
+    out(answerResponseSchema, {
+      locked: true,
+      revealAt: result.revealAt.toISOString(),
+      serverNow: new Date().toISOString(),
+    }),
+  );
+});
+
+/** POST /api/play/:code/next: after the reveal, move on to the next question (or the final screen). */
+playRouter.post("/:code/next", rateLimit({ name: "next", max: 120, windowMs: 60_000 }), async (req, res) => {
+  const quiz = await loadQuiz(req.params.code);
+  const player = await findPlayer(req, quiz);
+  if (!player) throw new HttpError(401, "NOT_JOINED", "Join the quiz first");
+  if (!player.pendingQuestionId || !player.pendingRevealAt) {
+    throw new HttpError(409, "NOTHING_PENDING", "Answer the current question first");
+  }
+  if (new Date() < player.pendingRevealAt) throw new HttpError(409, "NOT_YET", "Wait for the timer to end");
+
+  // Conditional write: a double tap moves on only once.
+  await prisma.player.updateMany({
+    where: { id: player.id, pendingQuestionId: player.pendingQuestionId },
+    data: { currentIndex: { increment: 1 }, pendingQuestionId: null, pendingRevealAt: null, pendingPoints: 0 },
+  });
+  const fresh = await prisma.player.findUniqueOrThrow({ where: { id: player.id } });
+  res.json(out(playStateSchema, await currentState(quiz, fresh)));
 });
 
 /** GET /api/play/:code/leaderboard: top 10 + totals, for the projector and final screen. */
 playRouter.get("/:code/leaderboard", async (req, res) => {
   const quiz = await loadQuiz(req.params.code);
-  const [players, questionCount] = await Promise.all([
+  const now = new Date();
+  const [rows, questionCount] = await Promise.all([
     prisma.player.findMany({
       where: { quizId: quiz.id },
-      select: { nickname: true, score: true, currentIndex: true, finishedAt: true },
+      select: {
+        nickname: true,
+        score: true,
+        currentIndex: true,
+        finishedAt: true,
+        pendingPoints: true,
+        pendingRevealAt: true,
+        pendingQuestionId: true,
+      },
     }),
     prisma.question.count({ where: { quizId: quiz.id } }),
   ]);
+  const players = rows.map((p) => ({
+    nickname: p.nickname,
+    ...visible(p, now),
+    // a revealed-but-not-yet-moved-on answer counts as progress
+    currentIndex: p.currentIndex + (p.pendingQuestionId && !isHidden(p, now) ? 1 : 0),
+  }));
   players.sort(comparePlayers);
   res.json(
     out(leaderboardResponseSchema, {

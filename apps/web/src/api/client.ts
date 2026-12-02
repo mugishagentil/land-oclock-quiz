@@ -35,7 +35,11 @@ export async function api<S extends z.ZodType>(
   }
 
   if (res.status === 204) return schema.parse(undefined);
-  const json: unknown = await res.json().catch(() => null);
+  const json: unknown = await res.json().catch((err) => {
+    // A cancelled request (e.g. the page navigated away) is not a contract problem.
+    if (init.signal?.aborted) throw err;
+    return null;
+  });
 
   if (!res.ok) {
     const parsed = apiErrorSchema.safeParse(json);

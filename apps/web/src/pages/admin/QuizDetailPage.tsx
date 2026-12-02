@@ -1,5 +1,5 @@
 import { Link, useNavigate, useParams } from "react-router";
-import { useDeleteQuiz, useQuiz, useResults, useUpdateQuiz } from "../../api/hooks";
+import { useQuiz, useResults, useUpdateQuiz } from "../../api/hooks";
 import { joinUrl, LobbyCard, MiniTile, ScoreBar, ScoreboardTitle } from "../../components/game";
 import { useConfirm } from "../../components/confirm";
 import { copyText, useToast } from "../../components/toast";
@@ -13,7 +13,6 @@ export function QuizDetailPage() {
   const quiz = useQuiz(id);
   const results = useResults(id);
   const update = useUpdateQuiz(id);
-  const del = useDeleteQuiz();
   const navigate = useNavigate();
   const toast = useToast();
   const confirm = useConfirm();
@@ -33,21 +32,26 @@ export function QuizDetailPage() {
   const players = results.data?.players ?? [];
   const stats = results.data?.questions ?? [];
 
-  const onDelete = async () => {
+  const archived = !!q.archivedAt;
+  const onArchive = async () => {
+    if (archived) {
+      update.mutate({ archived: false }, { onSuccess: () => toast("Quiz restored"), onError: (e) => toast(e.message, "error") });
+      return;
+    }
     const ok = await confirm({
-      title: "Delete this quiz?",
-      message: <>“{q.title}” and all its results will be removed. This cannot be undone.</>,
-      confirmLabel: "Delete quiz",
-      danger: true,
+      title: "Archive this quiz?",
+      message: <>“{q.title}” will be hidden and closed to students. All players and answers are kept, and you can restore it any time.</>,
+      confirmLabel: "Archive quiz",
     });
-    if (ok) del.mutate(q.id, { onSuccess: () => navigate("/admin"), onError: (e) => toast(e.message, "error") });
+    if (ok)
+      update.mutate({ archived: true }, { onSuccess: () => navigate("/admin"), onError: (e) => toast(e.message, "error") });
   };
 
   return (
     <>
       <PageTitle
         back={{ to: "/admin", label: "Your quizzes" }}
-        title={<span className="flex flex-wrap items-center gap-3">{q.title} <StatusChip status={q.status} /></span>}
+        title={<span className="flex flex-wrap items-center gap-3">{q.title} <StatusChip status={q.status} />{q.archivedAt && <span className="rounded-[var(--radius-game)] bg-game-night px-2.5 py-1 text-xs font-bold tracking-wide text-white uppercase">Archived</span>}</span>}
         subtitle={`${q.questions.length} questions · ${players.length} ${players.length === 1 ? "player" : "players"}`}
       />
 
@@ -156,14 +160,18 @@ export function QuizDetailPage() {
         })}
       </ol>
 
-      {/* Danger zone */}
+      {/* Archive (data is never deleted) */}
       <GameCard className="mt-10 flex flex-wrap items-center justify-between gap-3">
         <div>
-          <h2 className="font-extrabold">Delete quiz</h2>
-          <p className="text-sm font-medium text-muted">Removes the quiz, its players and all results.</p>
+          <h2 className="font-extrabold">{archived ? "This quiz is archived" : "Archive quiz"}</h2>
+          <p className="text-sm font-medium text-muted">
+            {archived
+              ? "Hidden from your list and closed to students. Restore it to make it active again."
+              : "Hides the quiz and closes it to students. Players and answers are always kept."}
+          </p>
         </div>
-        <Button variant="light" className="border-2 border-bad text-bad hover:bg-bad/5" onClick={onDelete} disabled={del.isPending}>
-          Delete quiz
+        <Button variant={archived ? "purple" : "light"} className={archived ? undefined : "border-2 border-line"} onClick={onArchive} disabled={update.isPending}>
+          {archived ? "Restore quiz" : "Archive quiz"}
         </Button>
       </GameCard>
     </>

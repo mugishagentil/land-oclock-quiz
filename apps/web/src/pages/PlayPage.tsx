@@ -1,14 +1,16 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { LIMITS, type AnswerResponse, type PlayState } from "@loc/shared";
+import { LIMITS, type PlayState } from "@loc/shared";
 import { ApiError } from "../api/client";
-import { keys, useAnswer, useJoin, usePlayState, usePublicQuiz } from "../api/hooks";
+import { keys, useAnswer, useJoin, useNext, usePlayState, usePublicQuiz } from "../api/hooks";
 import { AnswerTile, Countdown, Pill, questionTextClass, tileGridFor, tileSizeFor, useCountdown } from "../components/game";
 import { Button, cx, PlayShell, Spinner } from "../components/ui";
 import { gameInput } from "./JoinPage";
 
 type QuestionState = Extract<PlayState, { state: "question" }>;
+type WaitingState = Extract<PlayState, { state: "waiting" }>;
+type RevealState = Extract<PlayState, { state: "reveal" }>;
 
 export function PlayPage() {
   const code = (useParams().code ?? "").toUpperCase();
@@ -34,6 +36,8 @@ export function PlayPage() {
     return <NicknameForm code={code} title={quiz.data.title} count={quiz.data.questionCount} />;
   }
   if (s.state === "finished") return <Finished code={code} state={s} title={quiz.data.title} />;
+  if (s.state === "reveal") return <Reveal key={`reveal-${s.question.id}`} code={code} state={s} />;
+  // "question" and "waiting" share one screen (same key) so the timer and tiles don't jump
   return <QuestionScreen key={s.question.id} code={code} state={s} fetchedAt={state.dataUpdatedAt} />;
 }
 
@@ -95,38 +99,54 @@ function NicknameForm({ code, title, count }: { code: string; title: string; cou
   );
 }
 
-function QuestionScreen({ code, state, fetchedAt }: { code: string; state: QuestionState; fetchedAt: number }) {
+/**
+ * The question, while it can be answered ("question") and after the student has locked in an
+ * answer but the timer is still running ("waiting"). Results appear only when the timer ends.
+ */
+function QuestionScreen({ code, state, fetchedAt }: { code: string; state: QuestionState | WaitingState; fetchedAt: number }) {
   const qc = useQueryClient();
   const answer = useAnswer(code);
-  const [picked, setPicked] = useState<string | null>(null);
-  const [result, setResult] = useState<AnswerResponse | null>(null);
-  const sent = useRef(false);
+  const waiting = state.state === "waiting";
+  const [picked, setPicked] = useState<string | null>(waiting ? state.pickedOptionId : null);
+  const [locked, setLocked] = useState(waiting);
+  const sent = useRef(waiting);
   const { question } = state;
+  const limitMs = question.timeLimitSec * 1000;
 
   // Server clock minus our clock at the moment the state arrived.
   const skewMs = new Date(state.serverNow).getTime() - fetchedAt;
+  // The timer always counts down to the same moment: servedAt + time limit (= revealAt).
+  const [startedAt, setStartedAt] = useState(() =>
+    state.state === "waiting" ? new Date(new Date(state.revealAt).getTime() - limitMs).toISOString() : state.servedAt,
+  );
+  const refresh = () => qc.invalidateQueries({ queryKey: keys.playState(code) });
 
   const submit = (optionId: string | null) => {
     if (sent.current) return;
     sent.current = true;
     setPicked(optionId);
+    setLocked(true);
     answer.mutate(
       { questionId: question.id, optionId },
       {
-        onSuccess: setResult,
+        onSuccess: (r) => {
+          setStartedAt(new Date(new Date(r.revealAt).getTime() - limitMs).toISOString());
+          void refresh(); // → "waiting" (or "reveal" if the time is already up)
+        },
         onError: (e) => {
           // Out of sync (already answered elsewhere, closed, …): reload the real state.
-          if (e instanceof ApiError && e.code !== "NETWORK") void qc.invalidateQueries({ queryKey: keys.playState(code) });
-          else sent.current = false;
+          if (e instanceof ApiError && e.code !== "NETWORK") void refresh();
+          else {
+            sent.current = false;
+            setLocked(false);
+          }
         },
       },
     );
   };
 
-  const left = useCountdown(state.servedAt, question.timeLimitSec, skewMs, () => submit(null));
-  const next = () => qc.invalidateQueries({ queryKey: keys.playState(code) });
-
-  if (result) return <Feedback result={result} state={state} picked={picked} onNext={next} />;
+  // At 0: if not answered yet, send "no answer"; if locked in, fetch the reveal.
+  const left = useCountdown(startedAt, question.timeLimitSec, skewMs, () => (sent.current ? void refresh() : submit(null)));
   const tileSize = tileSizeFor(question.options.map((o) => o.text));
 
   return (
@@ -147,7 +167,14 @@ function QuestionScreen({ code, state, fetchedAt }: { code: string; state: Quest
             limitSec={question.timeLimitSec}
             className="text-[1.15rem] sm:text-2xl [@media(max-height:760px)]:size-16 [@media(max-height:760px)]:text-[0.85rem]"
           />
-          <Pill className="text-base">{state.index + 1} / {state.total}</Pill>
+          {locked ? (
+            <p role="status" className="press-3d rounded-[var(--radius-game)] bg-white px-4 py-2.5 text-center text-sm font-extrabold text-ink sm:text-base">
+              {picked ? "Answer locked in ✓" : "Time's up"}
+              <span className="block text-xs font-semibold text-muted">Result when the timer ends</span>
+            </p>
+          ) : (
+            <Pill className="text-base">{state.index + 1} / {state.total}</Pill>
+          )}
         </div>
         <div className={cx("grid gap-2 sm:gap-3", tileGridFor(question.options.map((o) => o.text)))}>
           {question.options.map((o, i) => (
@@ -155,8 +182,8 @@ function QuestionScreen({ code, state, fetchedAt }: { code: string; state: Quest
               key={o.id}
               position={i}
               text={o.text}
-              disabled={sent.current || left <= 0}
-              state={picked === null && !sent.current ? "idle" : picked === o.id ? "picked" : "dim"}
+              disabled={locked || left <= 0}
+              state={!locked ? "idle" : picked === o.id ? "picked" : "dim"}
               onClick={() => submit(o.id)}
               size={tileSize}
             />
@@ -170,49 +197,56 @@ function QuestionScreen({ code, state, fetchedAt }: { code: string; state: Quest
   );
 }
 
-function Feedback({
-  result,
-  state,
-  picked,
-  onNext,
-}: {
-  result: AnswerResponse;
-  state: QuestionState;
-  picked: string | null;
-  onNext: () => void;
-}) {
+/** Shown when the timer ends: correct or not, points, the right answer. Moves on after 3 s. */
+function Reveal({ code, state }: { code: string; state: RevealState }) {
+  const qc = useQueryClient();
+  const next = useNext(code);
+  const moved = useRef(false);
+  const goNext = () => {
+    if (moved.current) return;
+    moved.current = true;
+    next.mutate(undefined, {
+      onSuccess: (s) => qc.setQueryData(keys.playState(code), s),
+      onError: () => {
+        moved.current = false;
+        void qc.invalidateQueries({ queryKey: keys.playState(code) });
+      },
+    });
+  };
   useEffect(() => {
-    const t = setTimeout(onNext, 2600);
+    const t = setTimeout(goNext, 3000);
     return () => clearTimeout(t);
-  }, [onNext]);
-  const rightText = state.question.options.find((o) => o.id === result.correctOptionId)?.text;
-  const title = result.correct ? "Correct" : picked === null ? "Time's up" : "Incorrect";
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  const rightText = state.question.options.find((o) => o.id === state.correctOptionId)?.text;
+  const title = state.correct ? "Correct" : state.pickedOptionId === null ? "Time's up" : "Incorrect";
   return (
     <div
       role="status"
       className={cx(
         "flex min-h-dvh flex-col items-center justify-center gap-5 px-4 text-center text-white",
-        result.correct ? "bg-ok" : "bg-bad",
+        state.correct ? "bg-ok" : "bg-bad",
       )}
     >
       <p className="font-display text-4xl font-extrabold drop-shadow-[0_3px_0_rgba(0,0,0,0.2)] sm:text-6xl">{title}</p>
       <div className="grid size-16 place-items-center rounded-full bg-white/95 text-4xl font-black shadow-[0_4px_0_rgba(0,0,0,0.15)]" aria-hidden="true">
-        <span className={result.correct ? "text-ok" : "text-bad"}>{result.correct ? "✓" : "✕"}</span>
+        <span className={state.correct ? "text-ok" : "text-bad"}>{state.correct ? "✓" : "✕"}</span>
       </div>
-      {result.correct && result.streak > 1 && (
-        <p className="rounded-full bg-black/20 px-4 py-1.5 text-sm font-bold">Answer streak 🔥 {result.streak}</p>
+      {state.correct && state.streak > 1 && (
+        <p className="rounded-full bg-black/20 px-4 py-1.5 text-sm font-bold">Answer streak 🔥 {state.streak}</p>
       )}
       <p className="min-w-48 rounded-[var(--radius-game)] bg-game-night px-8 py-3 font-display text-3xl font-extrabold tabular-nums shadow-[0_4px_0_rgba(0,0,0,0.25)]">
-        + {result.points}
+        + {state.points}
       </p>
-      {!result.correct && rightText && (
+      {!state.correct && rightText && (
         <p className="max-w-md text-lg">
           The answer was <strong>{rightText}</strong>
         </p>
       )}
-      <p className="font-semibold text-white/85">Score: {result.score.toLocaleString()}</p>
-      <Button variant="light" onClick={onNext} className="text-ink">
-        {result.finished ? "See my score" : "Next question"}
+      <p className="font-semibold text-white/85">Score: {state.score.toLocaleString()}</p>
+      <Button variant="light" onClick={goNext} disabled={next.isPending} className="text-ink">
+        {state.last ? "See my score" : "Next question"}
       </Button>
     </div>
   );

@@ -29,6 +29,8 @@ export const errorCodeSchema = z.enum([
   "QUIZ_CLOSED",
   "NOT_JOINED",
   "ALREADY_ANSWERED",
+  "NOT_YET",
+  "NOTHING_PENDING",
   "WRONG_QUESTION",
   "RATE_LIMITED",
   "INTERNAL",
@@ -66,6 +68,16 @@ export const loginBodySchema = z.object({
 });
 
 export const authResponseSchema = z.object({ user: userSchema });
+
+export const changePasswordBodySchema = z
+  .object({
+    currentPassword: z.string().min(1).max(200),
+    newPassword: z.string().min(LIMITS.passwordMin, `Use at least ${LIMITS.passwordMin} characters`).max(200),
+  })
+  .refine((b) => b.currentPassword !== b.newPassword, {
+    message: "The new password must be different",
+    path: ["newPassword"],
+  });
 
 export const createUserBodySchema = z.object({
   email: z.string().trim().toLowerCase().email(),
@@ -108,6 +120,7 @@ export const quizSummarySchema = z.object({
   questionCount: nonNegInt,
   playerCount: nonNegInt,
   createdAt: isoDate,
+  archivedAt: isoDate.nullable(),
 });
 
 export const quizListResponseSchema = z.array(quizSummarySchema);
@@ -120,6 +133,7 @@ export const quizDetailSchema = z.object({
   status: quizStatusSchema,
   createdAt: isoDate,
   closedAt: isoDate.nullable(),
+  archivedAt: isoDate.nullable(),
   questions: z.array(
     z.object({
       id,
@@ -135,9 +149,11 @@ export const updateQuizBodySchema = z
   .object({
     title: z.string().trim().min(1).max(LIMITS.titleMax).optional(),
     status: z.enum(["OPEN", "CLOSED"]).optional(),
+    /** true = archive (hidden + closed, data kept), false = restore */
+    archived: z.boolean().optional(),
   })
-  .refine((b) => b.title !== undefined || b.status !== undefined, {
-    message: "Send a title or a status",
+  .refine((b) => b.title !== undefined || b.status !== undefined || b.archived !== undefined, {
+    message: "Send a title, a status or archived",
   });
 
 export const quizResultsSchema = z.object({
@@ -218,6 +234,33 @@ export const playStateSchema = z.discriminatedUnion("state", [
     servedAt: isoDate,
     serverNow: isoDate,
   }),
+  /** Answered, but the timer is still running: no correctness or points yet. */
+  z
+    .object({
+      state: z.literal("waiting"),
+      index: nonNegInt,
+      total: int.min(1),
+      score: nonNegInt,
+      question: playQuestionSchema,
+      pickedOptionId: id.nullable(),
+      revealAt: isoDate,
+      serverNow: isoDate,
+    })
+    .strict(),
+  /** The timer has ended: show the result, then POST /next. */
+  z.object({
+    state: z.literal("reveal"),
+    index: nonNegInt,
+    total: int.min(1),
+    question: playQuestionSchema,
+    pickedOptionId: id.nullable(),
+    correctOptionId: id,
+    correct: z.boolean(),
+    points: nonNegInt,
+    score: nonNegInt,
+    streak: nonNegInt,
+    last: z.boolean(),
+  }),
   z.object({
     state: z.literal("finished"),
     score: nonNegInt,
@@ -233,14 +276,17 @@ export const answerBodySchema = z.object({
   optionId: id.nullable(),
 });
 
-export const answerResponseSchema = z.object({
-  correct: z.boolean(),
-  points: nonNegInt,
-  correctOptionId: id,
-  score: nonNegInt,
-  streak: nonNegInt,
-  finished: z.boolean(),
-});
+/**
+ * The answer is saved and timed, but its result stays hidden until the timer ends
+ * (revealAt). `.strict()` makes the contract tests fail if correctness ever leaks here.
+ */
+export const answerResponseSchema = z
+  .object({
+    locked: z.literal(true),
+    revealAt: isoDate,
+    serverNow: isoDate,
+  })
+  .strict();
 
 export const leaderboardResponseSchema = z.object({
   status: quizStatusSchema,

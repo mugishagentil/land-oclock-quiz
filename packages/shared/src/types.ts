@@ -9,6 +9,7 @@ export type Role = z.infer<typeof s.roleSchema>;
 export type User = z.infer<typeof s.userSchema>;
 export type LoginBody = z.infer<typeof s.loginBodySchema>;
 export type AuthResponse = z.infer<typeof s.authResponseSchema>;
+export type ChangePasswordBody = z.infer<typeof s.changePasswordBodySchema>;
 export type CreateUserBody = z.input<typeof s.createUserBodySchema>;
 
 export type QuizStatus = z.infer<typeof s.quizStatusSchema>;

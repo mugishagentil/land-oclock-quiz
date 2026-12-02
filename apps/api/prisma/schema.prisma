@@ -32,16 +32,17 @@ model User {
 }
 
 model Quiz {
-  id        String     @id @default(cuid())
-  code      String     @unique // 6 chars, no O/0/I/1
-  title     String
-  status    QuizStatus @default(OPEN)
-  ownerId   String
-  owner     User       @relation(fields: [ownerId], references: [id])
-  questions Question[]
-  players   Player[]
-  createdAt DateTime   @default(now())
-  closedAt  DateTime?
+  id         String     @id @default(cuid())
+  code       String     @unique // 6 chars, no O/0/I/1
+  title      String
+  status     QuizStatus @default(OPEN)
+  ownerId    String
+  owner      User       @relation(fields: [ownerId], references: [id])
+  questions  Question[]
+  players    Player[]
+  createdAt  DateTime   @default(now())
+  closedAt   DateTime?
+  archivedAt DateTime? // archived quizzes are hidden, closed and KEPT (data is never deleted)
 
   @@index([ownerId])
 }
@@ -49,7 +50,7 @@ model Quiz {
 model Question {
   id           String   @id @default(cuid())
   quizId       String
-  quiz         Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  quiz         Quiz     @relation(fields: [quizId], references: [id], onDelete: Restrict)
   position     Int // order in the uploaded file
   text         String
   timeLimitSec Int      @default(20)
@@ -62,7 +63,7 @@ model Question {
 model Option {
   id         String   @id @default(cuid())
   questionId String
-  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Restrict)
   position   Int // 0..3 as in the file
   text       String
   isCorrect  Boolean  @default(false) // NEVER sent to players before they answer
@@ -72,19 +73,23 @@ model Option {
 }
 
 model Player {
-  id            String    @id @default(cuid())
-  quizId        String
-  quiz          Quiz      @relation(fields: [quizId], references: [id], onDelete: Cascade)
-  nickname      String
-  tokenHash     String    @unique // sha256 of the player cookie token
-  questionOrder String[] // this player's shuffled question ids
-  currentIndex  Int       @default(0)
-  score         Int       @default(0)
-  correctCount  Int       @default(0)
-  streak        Int       @default(0)
-  joinedAt      DateTime  @default(now())
-  finishedAt    DateTime?
-  answers       Answer[]
+  id                String    @id @default(cuid())
+  quizId            String
+  quiz              Quiz      @relation(fields: [quizId], references: [id], onDelete: Restrict)
+  nickname          String
+  tokenHash         String    @unique // sha256 of the player cookie token
+  questionOrder     String[] // this player's shuffled question ids
+  currentIndex      Int       @default(0)
+  score             Int       @default(0)
+  correctCount      Int       @default(0)
+  streak            Int       @default(0)
+  joinedAt          DateTime  @default(now())
+  finishedAt        DateTime? // set to the last question's reveal time
+  // Answered question whose result is hidden until the timer ends (Kahoot-style reveal)
+  pendingQuestionId String?
+  pendingRevealAt   DateTime?
+  pendingPoints     Int       @default(0)
+  answers           Answer[]
 
   @@unique([quizId, nickname])
   @@index([quizId, score])
@@ -95,13 +100,13 @@ model Player {
 model Answer {
   id          String    @id @default(cuid())
   playerId    String
-  player      Player    @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  player      Player    @relation(fields: [playerId], references: [id], onDelete: Restrict)
   questionId  String
-  question    Question  @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  question    Question  @relation(fields: [questionId], references: [id], onDelete: Restrict)
   optionOrder String[] // this player's shuffled option ids
   servedAt    DateTime  @default(now())
   optionId    String? // null = no answer / timed out
-  option      Option?   @relation(fields: [optionId], references: [id])
+  option      Option?   @relation(fields: [optionId], references: [id], onDelete: Restrict)
   answeredAt  DateTime?
   elapsedMs   Int?
   isCorrect   Boolean   @default(false)

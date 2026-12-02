@@ -1,5 +1,5 @@
 import { Router } from "express";
-import { authResponseSchema, createUserBodySchema, loginBodySchema } from "@loc/shared";
+import { authResponseSchema, changePasswordBodySchema, createUserBodySchema, loginBodySchema } from "@loc/shared";
 import {
   endSession,
   hashPassword,
@@ -37,6 +37,22 @@ authRouter.post("/logout", (_req, res) => {
 authRouter.get("/me", requireAuth, (req, res) => {
   res.json(out(authResponseSchema, { user: req.user! }));
 });
+
+/** POST /api/auth/password: change your own password (needs the current one). */
+authRouter.post(
+  "/password",
+  rateLimit({ name: "password", max: 10, windowMs: 60_000 }),
+  requireAuth,
+  async (req, res) => {
+    const { currentPassword, newPassword } = parse(changePasswordBodySchema, req.body);
+    const user = await prisma.user.findUniqueOrThrow({ where: { id: req.user!.id } });
+    if (!(await verifyPassword(currentPassword, user.passwordHash))) {
+      throw new HttpError(400, "VALIDATION_FAILED", "Your current password is incorrect");
+    }
+    await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await hashPassword(newPassword) } });
+    res.status(204).end();
+  },
+);
 
 export const usersRouter = Router();
 
