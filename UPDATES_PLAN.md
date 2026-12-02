@@ -1,5 +1,13 @@
 # Updates Plan: Password, Home Page, Password Eye, Timed Reveal, Keeping All Data
 
+> **Status: deployed 2 Dec 2026 (07:17 UTC), commits `50c3ebd` + `1a4887a`.**
+> **Decisions:** no off-server backup copy yet; Change password built; password `admin@2025`; no auto-deploy.
+>
+> **Data:**
+> - Before: 1 user, 1 quiz, 1 player, 20 answers. After: the same, plus one archived "Deploy check" quiz used to test the live site.
+> - A pre-deploy backup and the first monthly backup were taken, and the restore test passed.
+> - The earlier sample quiz `8U6KY5` had been deleted before this update (with the old Delete button); it is still in `backups/landoclock_quiz-2026-12-02.sql.gz`.
+
 Five changes requested on 2 Dec 2026 for https://test.landoclock.com.
 
 | # | Change | Where |
