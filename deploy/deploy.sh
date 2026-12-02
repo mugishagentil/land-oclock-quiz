@@ -17,13 +17,21 @@ set -a; . "$ENV_FILE"; set +a
 API_PORT="${API_PORT:-4100}"
 
 cd "$APP"
-log "Pull latest main"
-git fetch --quiet origin main
-git reset --hard origin/main   # the server copy is never edited by hand
-git log -1 --format='  %h %s (%cr)'
+if [ -z "${QUIZ_DEPLOY_PULLED:-}" ]; then
+  log "Pull latest main"
+  git fetch --quiet origin main
+  git reset --hard origin/main   # the server copy is never edited by hand
+  git log -1 --format='  %h %s (%cr)'
+  # This script may have just changed: restart it from the fresh copy.
+  export QUIZ_DEPLOY_PULLED=1
+  exec "$APP/deploy/deploy.sh" "$@"
+fi
 
 log "Install dependencies"
-npm ci --no-audit --no-fund
+# --include=dev: the build needs TypeScript, Vite, tsx and the Prisma CLI even though
+# NODE_ENV=production is loaded from .env. Install scripts are limited to the
+# packages listed under "allowScripts" in package.json (npm ≥ 11.19 blocks the rest).
+npm ci --include=dev --no-audit --no-fund
 
 log "Build shared package"
 npm run build -w @loc/shared
