@@ -1,5 +1,19 @@
 # Deploy Plan: test.landoclock.com on the Hostinger VPS
 
+> **Status: live since 2 Dec 2026** at https://test.landoclock.com
+> - API: PM2 `landoclock-quiz-api` on 127.0.0.1:4100
+> - Database: `landoclock_quiz`
+> - HTTPS: Let's Encrypt, auto-renews (next expiry 2 Mar 2027)
+> - Backups: nightly at 02:30
+>
+> **Note:** Certbot added the HTTPS server block to `/etc/nginx/sites-available/test.landoclock.com.conf` on the server. The copy in `deploy/nginx/` is the HTTP-only starting point, so **don't copy it over the server file again** (that would remove HTTPS).
+>
+> **Fixes made during the deploy:**
+> - Install dev packages even though `.env` sets `NODE_ENV=production`
+> - `allowScripts` for npm 11.19 (only Prisma and esbuild may run install scripts)
+> - `deploy.sh` restarts itself after `git pull`
+> - Published web files are made readable by Nginx
+
 **Goal:** run the Land O'clock Quiz (React web app + Express API + Postgres) publicly at **https://test.landoclock.com** on your existing Hostinger VPS. Everything for this project lives in `~/landoclock-quiz` on the server.
 
 This replaces the Vercel section of `FULLSTACK_PLAN.md` (§8) for this deployment.
