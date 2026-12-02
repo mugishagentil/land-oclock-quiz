@@ -52,6 +52,8 @@ rsync -a --exclude index.html --exclude assets "$APP/apps/web/dist/" "$WEB_ROOT/
 cp "$APP/apps/web/dist/index.html" "$WEB_ROOT/index.html.new" && mv "$WEB_ROOT/index.html.new" "$WEB_ROOT/index.html"
 # Old hashed assets older than 7 days are no longer referenced.
 find "$WEB_ROOT/assets" -type f -mtime +7 -delete || true
+# Nginx runs as www-data: public files must be world-readable (the clone itself stays private).
+chmod -R u=rwX,go=rX "$WEB_ROOT"
 
 log "Restart API"
 if pm2 describe landoclock-quiz-api >/dev/null 2>&1; then
