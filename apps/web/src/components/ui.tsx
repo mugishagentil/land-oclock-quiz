@@ -167,27 +167,31 @@ export function PageTitle({
   );
 }
 
-/** Open / Closed / Draft chip: square-ish, white bold text. */
-export function StatusChip({ status }: { status: "OPEN" | "CLOSED" | "DRAFT" }) {
+/** Open / Scheduled / Closed / Draft chip: square-ish, white bold text. */
+export function StatusChip({
+  status,
+  opensAt,
+}: {
+  status: "OPEN" | "CLOSED" | "DRAFT";
+  /** An OPEN quiz whose opening time is still ahead shows as "Scheduled". */
+  opensAt?: string | null;
+}) {
+  const scheduled = status === "OPEN" && !!opensAt && new Date(opensAt).getTime() > Date.now();
   return (
     <span
       className={cx(
-        "inline-flex items-center rounded-[var(--radius-game)] px-2.5 py-1 text-xs font-bold tracking-wide text-white uppercase",
-        status === "OPEN" ? "bg-ok" : status === "CLOSED" ? "bg-bad" : "bg-muted",
+        "inline-flex items-center rounded-[var(--radius-game)] px-2.5 py-1 text-xs font-bold tracking-wide whitespace-nowrap text-white uppercase",
+        scheduled ? "bg-purple" : status === "OPEN" ? "bg-ok" : status === "CLOSED" ? "bg-bad" : "bg-muted",
       )}
     >
-      {status === "OPEN" ? "Open" : status === "CLOSED" ? "Closed" : "Draft"}
+      {scheduled ? "Scheduled" : status === "OPEN" ? "Open" : status === "CLOSED" ? "Closed" : "Draft"}
     </span>
   );
 }
 
-/* ---------- trainer shell: game background, dark top bar with chunky tabs ---------- */
+/* ---------- creator / admin shell: game background, dark top bar with chunky tabs ---------- */
 
-const NAV = [
-  { to: "/admin", label: "Quizzes", end: true },
-  { to: "/admin/quizzes/new", label: "New quiz", end: false },
-  { to: "/", label: "Join page", end: true },
-];
+export type NavItem = { to: string; label: string; end?: boolean };
 
 const tabClass = ({ isActive }: { isActive: boolean }) =>
   cx(
@@ -198,11 +202,20 @@ const tabClass = ({ isActive }: { isActive: boolean }) =>
 export function GameAdminShell({
   children,
   user,
+  nav,
+  home = "/dashboard",
+  label = "Dashboard",
+  banner,
   onLogout,
   onChangePassword,
 }: {
   children: ReactNode;
   user?: AccountUser;
+  nav: NavItem[];
+  home?: string;
+  label?: string;
+  /** Full-width notice under the top bar (e.g. "confirm your email"). */
+  banner?: ReactNode;
   onLogout?: () => void;
   onChangePassword?: () => void;
 }) {
@@ -216,11 +229,11 @@ export function GameAdminShell({
     <div className="bg-game flex min-h-dvh flex-col">
       <header className="sticky top-0 z-30 bg-ink text-white shadow-[0_3px_0_rgba(0,0,0,0.2)]">
         <div className="mx-auto flex max-w-6xl items-center gap-4 px-4 py-3 sm:px-6">
-          <Link to="/admin" className="flex-none">
+          <Link to={home} className="flex-none">
             <Logo tone="dark" className="h-5 sm:h-6" />
           </Link>
-          <nav className="hidden items-center gap-1.5 md:flex" aria-label="Trainer">
-            {NAV.map((n) => (
+          <nav className="hidden items-center gap-1.5 md:flex" aria-label={label}>
+            {nav.map((n) => (
               <NavLink key={n.to} to={n.to} end={n.end} className={tabClass}>
                 {n.label}
               </NavLink>
@@ -237,20 +250,21 @@ export function GameAdminShell({
             )}
           </div>
         </div>
-        <nav className="flex gap-1.5 overflow-x-auto px-4 pb-3 md:hidden" aria-label="Trainer">
-          {NAV.map((n) => (
+        <nav className="flex gap-1.5 overflow-x-auto px-4 pb-3 md:hidden" aria-label={label}>
+          {nav.map((n) => (
             <NavLink key={n.to} to={n.to} end={n.end} className={tabClass}>
               {n.label}
             </NavLink>
           ))}
         </nav>
       </header>
+      {banner}
       <main className="mx-auto w-full max-w-6xl flex-1 px-4 py-6 sm:px-6 sm:py-8">{children}</main>
     </div>
   );
 }
 
-type AccountUser = { name: string; role: string; email?: string };
+type AccountUser = { name: string; role: string; email?: string; avatarUrl?: string | null };
 
 /** Avatar button that opens a small account card (name, role, email, Sign out). */
 function AccountMenu({
@@ -288,7 +302,7 @@ function AccountMenu({
     };
   }, [open]);
 
-  const role = user.role === "ADMIN" ? "Admin" : "Trainer";
+  const role = user.role === "ADMIN" ? "Admin" : "Creator";
   return (
     <div ref={wrap} className="relative">
       <button
@@ -304,7 +318,11 @@ function AccountMenu({
           open && "ring-[3px] ring-white",
         )}
       >
-        {initials}
+        {user.avatarUrl ? (
+          <img src={user.avatarUrl} alt="" referrerPolicy="no-referrer" className="size-full rounded-full object-cover" />
+        ) : (
+          initials
+        )}
       </button>
       {open && (
         <div
@@ -328,6 +346,17 @@ function AccountMenu({
           </div>
           {(onLogout || onChangePassword) && (
             <div className="border-t-2 border-line p-2">
+              <Link
+                to="/dashboard/account"
+                onClick={() => setOpen(false)}
+                className="flex w-full items-center gap-2 rounded-[var(--radius-game)] px-3 py-2.5 text-left text-sm font-bold text-ink hover:bg-lavender-2"
+              >
+                <svg viewBox="0 0 24 24" className="size-5" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true">
+                  <circle cx="12" cy="8" r="4" />
+                  <path d="M4 21a8 8 0 0 1 16 0" strokeLinecap="round" />
+                </svg>
+                My account
+              </Link>
               {onChangePassword && (
                 <button
                   type="button"
@@ -399,5 +428,8 @@ export function PlayShell({ children, right }: { children: ReactNode; right?: Re
     </div>
   );
 }
+
+/** "1 question", "3 questions". */
+export const plural = (n: number, word: string) => `${n.toLocaleString()} ${n === 1 ? word : `${word}s`}`;
 
 export { cx };

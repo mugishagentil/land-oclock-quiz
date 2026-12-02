@@ -38,7 +38,7 @@ export function HostPage() {
 
   return (
     <PlayShell
-      right={mine && <Link to={`/admin/quizzes/${mine.id}`} className="text-sm font-semibold text-white/70 hover:text-white">Quiz details →</Link>}
+      right={mine && <Link to={`/dashboard/quizzes/${mine.id}`} className="text-sm font-semibold text-white/70 hover:text-white">Quiz details →</Link>}
     >
       <div className="mx-auto w-full max-w-6xl px-4 pb-12">
         <LobbyCard url={url} code={code} />

@@ -32,6 +32,7 @@ async function main() {
       email,
       name: process.env.ADMIN_NAME ?? "Land O'clock Admin",
       role: "ADMIN",
+      emailVerifiedAt: new Date(),
       passwordHash: await hashPassword(password),
     },
   });

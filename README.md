@@ -76,7 +76,20 @@ The seed creates the admin from `ADMIN_EMAIL` / `ADMIN_PASSWORD` in `apps/api/.e
 | `/` | Students: enter a quiz code |
 | `/q/CODE` | Students: nickname → questions → score and rank |
 | `/host/CODE` | Projector: join link, QR code, live leaderboard, podium (controls show for the quiz owner) |
-| `/admin` | Trainers: sign in, quiz list, new quiz (CSV upload), details and results |
+| `/signup`, `/login` | Quiz creators: sign up or sign in with email + password, or Continue with Google |
+| `/verify-email`, `/forgot-password`, `/reset-password` | Links from emails: confirm the email address, choose a new password, accept an invite |
+| `/dashboard` | Creators: my quizzes, create from blank (builder) or upload a CSV, timers and schedule, results, my account |
+| `/admin` | Admins only: overview, users (add, approve, suspend, make admin), all quizzes, activity log, site settings |
+| `/privacy`, `/terms` | Privacy policy and terms |
+
+Old links still work: `/admin/login` goes to `/login`, and `/admin/quizzes/:id` goes to `/dashboard/quizzes/:id`.
+
+### Emails in development
+With `SMTP_HOST` empty (the default in `apps/api/.env`), every email (confirm email, password reset, invite) is printed in the `npm run dev` console with its link, so you can click through the flows without a mailbox. To check real sending with the SMTP settings filled in:
+
+```bash
+npm run mail:test -w @loc/api -- you@example.com
+```
 
 ## Checks
 The API tests use the `quiz_test` database, so run `npm run db:start` first.

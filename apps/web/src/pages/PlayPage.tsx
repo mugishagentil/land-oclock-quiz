@@ -1,16 +1,48 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Link, useParams } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
-import { LIMITS, type PlayState } from "@loc/shared";
+import { LIMITS, type PlayState, type PublicQuiz } from "@loc/shared";
 import { ApiError } from "../api/client";
 import { keys, useAnswer, useJoin, useNext, usePlayState, usePublicQuiz } from "../api/hooks";
 import { AnswerTile, Countdown, Pill, questionTextClass, tileGridFor, tileSizeFor, useCountdown } from "../components/game";
-import { Button, cx, PlayShell, Spinner } from "../components/ui";
+import { Button, cx, PlayShell, plural, Spinner } from "../components/ui";
 import { gameInput } from "./JoinPage";
 
 type QuestionState = Extract<PlayState, { state: "question" }>;
 type WaitingState = Extract<PlayState, { state: "waiting" }>;
 type RevealState = Extract<PlayState, { state: "reveal" }>;
+
+/** "4:05", "1:02:30": whole seconds left, rounded up so 0:00 only shows at the end. */
+const clock = (ms: number) => {
+  const t = Math.max(0, Math.ceil(ms / 1000));
+  const h = Math.floor(t / 3600);
+  const m = Math.floor((t % 3600) / 60);
+  const sec = String(t % 60).padStart(2, "0");
+  return h ? `${h}:${String(m).padStart(2, "0")}:${sec}` : `${m}:${sec}`;
+};
+
+/** Milliseconds until `iso` on the server's clock (skewMs = server − local), ticking every second. */
+function useMsUntil(iso: string | null, skewMs: number, onZero?: () => void) {
+  const target = iso ? new Date(iso).getTime() : null;
+  const [now, setNow] = useState(() => Date.now());
+  const fired = useRef(false);
+  const zero = useRef(onZero);
+  zero.current = onZero;
+  useEffect(() => {
+    fired.current = false;
+    if (target === null) return;
+    const t = setInterval(() => setNow(Date.now()), 1000);
+    return () => clearInterval(t);
+  }, [target]);
+  const left = target === null ? null : target - (now + skewMs);
+  useEffect(() => {
+    if (left !== null && left <= 0 && !fired.current) {
+      fired.current = true;
+      zero.current?.();
+    }
+  }, [left]);
+  return left;
+}
 
 export function PlayPage() {
   const code = (useParams().code ?? "").toUpperCase();
@@ -33,12 +65,24 @@ export function PlayPage() {
   const s = state.data;
   if (s.state === "not_joined") {
     if (quiz.data.status !== "OPEN") return <Message title="Quiz closed" text="This quiz is not accepting new players any more." />;
-    return <NicknameForm code={code} title={quiz.data.title} count={quiz.data.questionCount} />;
+    return <NicknameForm code={code} quiz={quiz.data} fetchedAt={quiz.dataUpdatedAt} />;
   }
   if (s.state === "finished") return <Finished code={code} state={s} title={quiz.data.title} />;
   if (s.state === "reveal") return <Reveal key={`reveal-${s.question.id}`} code={code} state={s} />;
   // "question" and "waiting" share one screen (same key) so the timer and tiles don't jump
   return <QuestionScreen key={s.question.id} code={code} state={s} fetchedAt={state.dataUpdatedAt} />;
+}
+
+/** Whole-quiz time left (only when the quiz has a total time limit). At 0 the server finishes the player. */
+function TotalTimePill({ code, endsAt, skewMs }: { code: string; endsAt: string; skewMs: number }) {
+  const qc = useQueryClient();
+  const left = useMsUntil(endsAt, skewMs, () => void qc.invalidateQueries({ queryKey: keys.playState(code) }));
+  if (left === null) return null;
+  return (
+    <Pill className={cx(left < 60_000 && "bg-bad")}>
+      <span className="sr-only">Time left for the whole quiz: </span>⏱ {clock(left)}
+    </Pill>
+  );
 }
 
 function Loading() {
@@ -63,9 +107,20 @@ function Message({ title, text, action }: { title: string; text: string; action?
   );
 }
 
-function NicknameForm({ code, title, count }: { code: string; title: string; count: number }) {
+function NicknameForm({ code, quiz, fetchedAt }: { code: string; quiz: PublicQuiz; fetchedAt: number }) {
+  const qc = useQueryClient();
   const join = useJoin(code);
   const [name, setName] = useState("");
+  const skewMs = new Date(quiz.serverNow).getTime() - fetchedAt;
+  const reload = () => void qc.invalidateQueries({ queryKey: keys.publicQuiz(code) });
+  const opensIn = useMsUntil(quiz.opensAt, skewMs, reload);
+  const closesIn = useMsUntil(quiz.closesAt, skewMs, reload);
+  const notYet = opensIn !== null && opensIn > 0;
+  const { title, questionCount: count } = quiz;
+  useEffect(() => {
+    if (join.error instanceof ApiError && join.error.code === "QUIZ_NOT_OPEN_YET") reload();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [join.error]);
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     if (name.trim()) join.mutate(name.trim());
@@ -75,7 +130,19 @@ function NicknameForm({ code, title, count }: { code: string; title: string; cou
       <div className="flex flex-1 flex-col items-center justify-center px-4 pb-16 text-center">
         <p className="text-xs font-bold tracking-[0.25em] text-white/80 uppercase">AI Accelerator</p>
         <h1 className="mt-2 max-w-md text-2xl font-bold sm:text-3xl">{title}</h1>
-        <p className="mt-1 text-white/80">{count} questions · answer fast for more points</p>
+        <p className="mt-1 text-white/80">
+          {plural(count, "question")} · answer fast for more points
+          {quiz.totalTimeLimitSec && <> · {plural(Math.round(quiz.totalTimeLimitSec / 60), "minute")} in total</>}
+        </p>
+        {notYet ? (
+          <div role="status" className="game-card mt-6 w-full max-w-xs p-5">
+            <p className="font-bold text-muted">Opens in</p>
+            <p className="font-display text-4xl font-extrabold text-ink tabular-nums">{clock(opensIn)}</p>
+            <p className="mt-1 text-sm font-semibold text-muted">
+              {new Date(quiz.opensAt!).toLocaleString(undefined, { weekday: "short", hour: "2-digit", minute: "2-digit" })}. Keep this page open.
+            </p>
+          </div>
+        ) : (
         <form onSubmit={onSubmit} className="game-card mt-6 w-full max-w-xs p-4">
           <label htmlFor="nick" className="sr-only">Your nickname</label>
           <input
@@ -94,6 +161,10 @@ function NicknameForm({ code, title, count }: { code: string; title: string; cou
           </Button>
           {join.isError && <p role="alert" className="mt-3 text-sm font-semibold text-bad">{join.error.message}</p>}
         </form>
+        )}
+        {!notYet && closesIn !== null && closesIn > 0 && closesIn <= 10 * 60_000 && (
+          <p role="status" className="mt-4 rounded-full bg-black/25 px-4 py-1.5 text-sm font-bold">Closes in {clock(closesIn)}</p>
+        )}
       </div>
     </PlayShell>
   );
@@ -150,7 +221,14 @@ function QuestionScreen({ code, state, fetchedAt }: { code: string; state: Quest
   const tileSize = tileSizeFor(question.options.map((o) => o.text));
 
   return (
-    <PlayShell right={<Pill>{state.score.toLocaleString()} pts</Pill>}>
+    <PlayShell
+      right={
+        <span className="flex items-center gap-2">
+          {state.endsAt && <TotalTimePill code={code} endsAt={state.endsAt} skewMs={skewMs} />}
+          <Pill>{state.score.toLocaleString()} pts</Pill>
+        </span>
+      }
+    >
       <div className="mx-auto flex w-full max-w-6xl flex-1 flex-col gap-3 px-3 pb-3 sm:gap-4 sm:px-4 sm:pb-4">
         <h1
           className={cx(
@@ -197,7 +275,7 @@ function QuestionScreen({ code, state, fetchedAt }: { code: string; state: Quest
   );
 }
 
-/** Shown when the timer ends: correct or not, points, the right answer. Moves on after 3 s. */
+/** Shown when the timer ends: correct or not, points, the right answer. Moves on after the quiz's result time (0 = wait for Next). */
 function Reveal({ code, state }: { code: string; state: RevealState }) {
   const qc = useQueryClient();
   const next = useNext(code);
@@ -214,7 +292,8 @@ function Reveal({ code, state }: { code: string; state: RevealState }) {
     });
   };
   useEffect(() => {
-    const t = setTimeout(goNext, 3000);
+    if (state.revealSec <= 0) return;
+    const t = setTimeout(goNext, state.revealSec * 1000);
     return () => clearTimeout(t);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -264,7 +343,8 @@ function Finished({ code, state, title }: { code: string; state: Extract<PlaySta
       <div className="flex flex-1 items-center justify-center px-4 pb-16">
         <div className="game-card w-full max-w-sm p-8 text-center">
           <img src="/icon-512.png" alt="" className="mx-auto size-12" />
-          <h1 className="mt-4 text-2xl font-bold">Well done!</h1>
+          <h1 className="mt-4 text-2xl font-bold">{state.timeUp ? "Time's up!" : "Well done!"}</h1>
+          {state.timeUp && <p className="text-sm font-semibold text-muted">The quiz time ran out. Questions you didn't reach count as unanswered.</p>}
           <p className="text-sm text-muted">{title}</p>
           <p className="mt-4 font-display text-5xl font-extrabold text-brand tabular-nums">{state.score.toLocaleString()}</p>
           <p className="mt-1 font-semibold">{state.correctCount} / {state.total} correct</p>

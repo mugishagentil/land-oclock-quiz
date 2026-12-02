@@ -5,7 +5,9 @@ import {
   answerBodySchema,
   answerResponseSchema,
   comparePlayers,
+  effectiveStatus,
   isLate,
+  isScheduled,
   joinBodySchema,
   joinResponseSchema,
   leaderboardResponseSchema,
@@ -70,6 +72,40 @@ async function rankOf(quizId: string, playerId: string, now = new Date()) {
   return { rank: all.findIndex((p) => p.id === playerId) + 1, playersCount: all.length };
 }
 
+/** End of this player's whole-quiz time, when the quiz has a total time limit. */
+const deadlineOf = (quiz: Quiz, player: Pick<Player, "joinedAt">) =>
+  quiz.totalTimeLimitSec ? new Date(player.joinedAt.getTime() + quiz.totalTimeLimitSec * 1000) : null;
+
+/**
+ * The whole-quiz time ran out: the questions not answered yet are saved as unanswered
+ * (0 points) and the player is finished at the deadline. Waits while an answer's result is
+ * still hidden, so a locked-in answer is always revealed fairly.
+ */
+async function finishOnTimeUp(quiz: Quiz, player: Player, now: Date): Promise<Player> {
+  const endsAt = deadlineOf(quiz, player);
+  const total = player.questionOrder.length;
+  if (!endsAt || now < endsAt || player.currentIndex >= total || isHidden(player, now)) return player;
+  const from = player.currentIndex + (player.pendingQuestionId ? 1 : 0);
+  const remaining = player.questionOrder.slice(from);
+  await prisma.$transaction(async (tx) => {
+    // Conditional write: only one request finishes the player.
+    const done = await tx.player.updateMany({
+      where: { id: player.id, currentIndex: player.currentIndex, finishedAt: player.finishedAt },
+      data: { currentIndex: total, pendingQuestionId: null, pendingRevealAt: null, pendingPoints: 0, streak: 0, finishedAt: endsAt },
+    });
+    if (done.count === 0) return;
+    await tx.answer.createMany({
+      data: remaining.map((questionId) => ({ playerId: player.id, questionId, optionOrder: [], servedAt: endsAt })),
+      skipDuplicates: true,
+    });
+    await tx.answer.updateMany({
+      where: { playerId: player.id, questionId: { in: remaining }, answeredAt: null },
+      data: { answeredAt: endsAt, optionId: null, isCorrect: false, points: 0 },
+    });
+  });
+  return prisma.player.findUniqueOrThrow({ where: { id: player.id } });
+}
+
 /** A question as this student sees it: their shuffled option order, no correctness. */
 async function playQuestion(playerId: string, questionId: string) {
   const question = await prisma.question.findUniqueOrThrow({
@@ -105,9 +141,12 @@ async function playQuestion(playerId: string, questionId: string) {
  *  - reveal    → timer over: result, until the student moves on with POST /next
  *  - finished  → all questions done
  */
-async function currentState(quiz: Quiz, player: Player): Promise<PlayState> {
+async function currentState(quiz: Quiz, current: Player): Promise<PlayState> {
   const now = new Date();
+  const player = await finishOnTimeUp(quiz, current, now);
   const total = player.questionOrder.length;
+  const endsAt = deadlineOf(quiz, player);
+  const endsAtIso = endsAt ? endsAt.toISOString() : null;
 
   if (player.pendingQuestionId && player.pendingRevealAt) {
     const { question, answer, dto } = await playQuestion(player.id, player.pendingQuestionId);
@@ -121,6 +160,7 @@ async function currentState(quiz: Quiz, player: Player): Promise<PlayState> {
         pickedOptionId: answer.optionId,
         revealAt: player.pendingRevealAt.toISOString(),
         serverNow: now.toISOString(),
+        endsAt: endsAtIso,
       };
     }
     return {
@@ -134,7 +174,8 @@ async function currentState(quiz: Quiz, player: Player): Promise<PlayState> {
       points: answer.points,
       score: player.score,
       streak: player.streak,
-      last: player.currentIndex + 1 >= total,
+      last: player.currentIndex + 1 >= total || (!!endsAt && now >= endsAt),
+      revealSec: quiz.revealSec,
     };
   }
 
@@ -145,6 +186,7 @@ async function currentState(quiz: Quiz, player: Player): Promise<PlayState> {
       correctCount: player.correctCount,
       total,
       ...(await rankOf(quiz.id, player.id, now)),
+      timeUp: !!endsAt && !!player.finishedAt && player.finishedAt.getTime() === endsAt.getTime(),
     };
   }
 
@@ -157,6 +199,7 @@ async function currentState(quiz: Quiz, player: Player): Promise<PlayState> {
     question: dto,
     servedAt: answer.servedAt.toISOString(),
     serverNow: now.toISOString(),
+    endsAt: endsAtIso,
   };
 }
 
@@ -164,7 +207,18 @@ async function currentState(quiz: Quiz, player: Player): Promise<PlayState> {
 playRouter.get("/:code", async (req, res) => {
   const quiz = await loadQuiz(req.params.code);
   const questionCount = await prisma.question.count({ where: { quizId: quiz.id } });
-  res.json(out(publicQuizSchema, { title: quiz.title, questionCount, status: quiz.status }));
+  const now = new Date();
+  res.json(
+    out(publicQuizSchema, {
+      title: quiz.title,
+      questionCount,
+      status: effectiveStatus(quiz, now),
+      opensAt: quiz.opensAt?.toISOString() ?? null,
+      closesAt: quiz.closesAt?.toISOString() ?? null,
+      totalTimeLimitSec: quiz.totalTimeLimitSec,
+      serverNow: now.toISOString(),
+    }),
+  );
 });
 
 /** POST /api/play/:code/join: pick a nickname, get a random question order and a player cookie. */
@@ -175,7 +229,8 @@ playRouter.post("/:code/join", rateLimit({ name: "join", max: 20, windowMs: 60_0
     res.json(out(joinResponseSchema, { player: pick(existing) }));
     return;
   }
-  if (quiz.status !== "OPEN" || quiz.archivedAt) throw new HttpError(403, "QUIZ_CLOSED", "This quiz is closed");
+  if (effectiveStatus(quiz) !== "OPEN") throw new HttpError(403, "QUIZ_CLOSED", "This quiz is closed");
+  if (isScheduled(quiz)) throw new HttpError(403, "QUIZ_NOT_OPEN_YET", "This quiz hasn't started yet");
   const { nickname } = parse(joinBodySchema, req.body);
 
   const questions = await prisma.question.findMany({ where: { quizId: quiz.id }, select: { id: true } });
@@ -230,7 +285,9 @@ playRouter.post("/:code/answer", rateLimit({ name: "answer", max: 120, windowMs:
   const body = parse(answerBodySchema, req.body);
   const player = await findPlayer(req, quiz);
   if (!player) throw new HttpError(401, "NOT_JOINED", "Join the quiz first");
-  if (quiz.status === "CLOSED" || quiz.archivedAt) throw new HttpError(403, "QUIZ_CLOSED", "This quiz is closed");
+  if (effectiveStatus(quiz) === "CLOSED") throw new HttpError(403, "QUIZ_CLOSED", "This quiz is closed");
+  const endsAt = deadlineOf(quiz, player);
+  if (endsAt && new Date() >= endsAt) throw new HttpError(403, "TIME_UP", "Your time for this quiz is up");
   if (player.pendingQuestionId) throw new HttpError(409, "ALREADY_ANSWERED", "You already answered this question");
   if (player.currentIndex >= player.questionOrder.length) {
     throw new HttpError(409, "ALREADY_ANSWERED", "You already finished this quiz");
@@ -340,7 +397,7 @@ playRouter.get("/:code/leaderboard", async (req, res) => {
   players.sort(comparePlayers);
   res.json(
     out(leaderboardResponseSchema, {
-      status: quiz.status,
+      status: effectiveStatus(quiz, now),
       total: players.length,
       finishedCount: players.filter((p) => p.finishedAt).length,
       questionCount,

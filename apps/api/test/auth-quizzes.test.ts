@@ -115,7 +115,7 @@ describe("quizzes", () => {
     expect(res.body.error.code).toBe("VALIDATION_FAILED");
   });
 
-  it("hides other trainers' quizzes; admins see all", async () => {
+  it("hides other creators' quizzes; admins see them in the admin console, not their own list", async () => {
     const owner = await signedIn("trainer@test.dev");
     const { body } = await owner.post("/api/quizzes").send({ title: "Mine", questions: QUESTIONS }).expect(201);
 
@@ -127,7 +127,9 @@ describe("quizzes", () => {
     await other.get(`/api/quizzes/${body.id}/results.csv`).expect(404);
 
     const admin = await signedIn("admin@test.dev");
-    expect((await admin.get("/api/quizzes")).body).toHaveLength(1);
+    expect((await admin.get("/api/quizzes")).body).toEqual([]);
+    expect((await admin.get("/api/admin/quizzes")).body.items).toHaveLength(1);
+    await admin.get(`/api/quizzes/${body.id}`).expect(200);
   });
 
   it("returns empty results and a CSV with headers for a new quiz", async () => {

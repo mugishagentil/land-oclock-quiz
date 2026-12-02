@@ -7,12 +7,26 @@ export const app = createApp();
 
 export async function resetDb() {
   await prisma.$executeRawUnsafe(
-    'TRUNCATE "Answer", "Player", "Option", "Question", "Quiz", "User" RESTART IDENTITY CASCADE',
+    'TRUNCATE "Answer", "Player", "Option", "Question", "Quiz", "AuthToken", "AuditLog", "Setting", "User" RESTART IDENTITY CASCADE',
   );
 }
 
-export async function makeUser(email: string, role: "ADMIN" | "TRAINER" = "TRAINER", password = "password123") {
-  return prisma.user.create({ data: { email, name: email.split("@")[0]!, role, passwordHash: await hashPassword(password) } });
+export async function makeUser(
+  email: string,
+  role: "ADMIN" | "TRAINER" = "TRAINER",
+  password = "password123",
+  extra: { emailVerifiedAt?: Date | null; status?: "ACTIVE" | "PENDING" | "SUSPENDED" } = {},
+) {
+  return prisma.user.create({
+    data: {
+      email,
+      name: email.split("@")[0]!,
+      role,
+      passwordHash: await hashPassword(password),
+      emailVerifiedAt: "emailVerifiedAt" in extra ? extra.emailVerifiedAt : new Date(),
+      status: extra.status ?? "ACTIVE",
+    },
+  });
 }
 
 /** A supertest agent (keeps cookies) that is signed in. */

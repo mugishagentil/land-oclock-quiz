@@ -1,7 +1,9 @@
 import express from "express";
 import cookieParser from "cookie-parser";
 import { errorHandler, notFound } from "./lib/errors.js";
-import { authRouter, usersRouter } from "./routes/auth.js";
+import { requireAuth, requireRole } from "./lib/auth.js";
+import { adminRouter, createUserHandler } from "./routes/admin.js";
+import { authRouter } from "./routes/auth.js";
 import { healthRouter } from "./routes/health.js";
 import { playRouter } from "./routes/play.js";
 import { quizzesRouter } from "./routes/quizzes.js";
@@ -24,7 +26,8 @@ export function createApp() {
   });
   api.use("/health", healthRouter);
   api.use("/auth", authRouter);
-  api.use("/users", usersRouter);
+  api.post("/users", requireAuth, requireRole("ADMIN"), createUserHandler); // older alias of POST /admin/users
+  api.use("/admin", adminRouter);
   api.use("/quizzes", quizzesRouter);
   api.use("/play", playRouter);
   app.use("/api", api);

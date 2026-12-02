@@ -1,9 +1,11 @@
 import { Link, useNavigate, useParams } from "react-router";
-import { useQuiz, useResults, useUpdateQuiz } from "../../api/hooks";
+import { useDuplicateQuiz, useMe, usePublishQuiz, useQuiz, useResults, useUpdateQuiz } from "../../api/hooks";
+import { ApiError } from "../../api/client";
 import { joinUrl, LobbyCard, MiniTile, ScoreBar, ScoreboardTitle } from "../../components/game";
 import { useConfirm } from "../../components/confirm";
 import { copyText, useToast } from "../../components/toast";
-import { Button, cx, GameCard, PageTitle, Spinner, StatusChip } from "../../components/ui";
+import { Button, cx, GameCard, PageTitle, plural, Spinner, StatusChip } from "../../components/ui";
+import { QuizSettingsCard } from "./QuizSettingsCard";
 
 const darkLink =
   "press-3d inline-flex min-h-11 items-center rounded-[var(--radius-game)] bg-ink px-5 text-sm font-bold text-white hover:bg-ink-2";
@@ -13,6 +15,9 @@ export function QuizDetailPage() {
   const quiz = useQuiz(id);
   const results = useResults(id);
   const update = useUpdateQuiz(id);
+  const publish = usePublishQuiz();
+  const duplicate = useDuplicateQuiz(id);
+  const me = useMe();
   const navigate = useNavigate();
   const toast = useToast();
   const confirm = useConfirm();
@@ -22,7 +27,7 @@ export function QuizDetailPage() {
     return (
       <GameCard>
         <h1 className="text-xl font-extrabold">Quiz not found</h1>
-        <Link to="/admin" className="mt-3 inline-block font-bold text-purple underline underline-offset-4">Back to your quizzes</Link>
+        <Link to="/dashboard" className="mt-3 inline-block font-bold text-purple underline underline-offset-4">Back to my quizzes</Link>
       </GameCard>
     );
   }
@@ -33,6 +38,24 @@ export function QuizDetailPage() {
   const stats = results.data?.questions ?? [];
 
   const archived = !!q.archivedAt;
+  const isDraft = q.status === "DRAFT";
+  const notMine = !!me.data && q.owner.id !== me.data.id;
+  const onPublish = () =>
+    publish.mutate(q.id, {
+      onSuccess: () => toast("Published! Share the code with your players."),
+      onError: (e) => {
+        const list = e instanceof ApiError && Array.isArray(e.details) ? ` ${(e.details as string[]).join(" · ")}` : "";
+        toast(`${e.message}.${list}`, "error");
+      },
+    });
+  const onDuplicate = () =>
+    duplicate.mutate(undefined, {
+      onSuccess: (c) => {
+        toast("Copy created as a draft");
+        navigate(`/dashboard/quizzes/${c.id}/edit`);
+      },
+      onError: (e) => toast(e.message, "error"),
+    });
   const onArchive = async () => {
     if (archived) {
       update.mutate({ archived: false }, { onSuccess: () => toast("Quiz restored"), onError: (e) => toast(e.message, "error") });
@@ -44,39 +67,75 @@ export function QuizDetailPage() {
       confirmLabel: "Archive quiz",
     });
     if (ok)
-      update.mutate({ archived: true }, { onSuccess: () => navigate("/admin"), onError: (e) => toast(e.message, "error") });
+      update.mutate({ archived: true }, { onSuccess: () => navigate(notMine ? "/admin/quizzes" : "/dashboard"), onError: (e) => toast(e.message, "error") });
   };
 
   return (
     <>
       <PageTitle
-        back={{ to: "/admin", label: "Your quizzes" }}
-        title={<span className="flex flex-wrap items-center gap-3">{q.title} <StatusChip status={q.status} />{q.archivedAt && <span className="rounded-[var(--radius-game)] bg-game-night px-2.5 py-1 text-xs font-bold tracking-wide text-white uppercase">Archived</span>}</span>}
-        subtitle={`${q.questions.length} questions · ${players.length} ${players.length === 1 ? "player" : "players"}`}
+        back={notMine ? { to: "/admin/quizzes", label: "All quizzes" } : { to: "/dashboard", label: "My quizzes" }}
+        title={<span className="flex flex-wrap items-center gap-3">{q.title} <StatusChip status={q.status} opensAt={q.opensAt} />{q.archivedAt && <span className="rounded-[var(--radius-game)] bg-game-night px-2.5 py-1 text-xs font-bold tracking-wide text-white uppercase">Archived</span>}</span>}
+        subtitle={
+          <>
+            {plural(q.questions.length, "question")} · {plural(players.length, "player")}
+            {notMine && <> · by <Link to={`/admin/users/${q.owner.id}`} className="font-bold text-white underline underline-offset-4">{q.owner.name}</Link></>}
+          </>
+        }
       />
 
-      <LobbyCard url={url} code={q.code} />
+      {isDraft ? (
+        <GameCard className="flex flex-wrap items-center gap-4">
+          <div className="mr-auto">
+            <h2 className="text-xl font-extrabold">This quiz is a draft</h2>
+            <p className="font-medium text-muted">
+              Players can't see it yet.{" "}
+              {me.data?.emailVerified ? "Publish it to get a code and QR to share." : "Confirm your email, then publish it to get a code to share."}
+            </p>
+          </div>
+          <Link to={`/dashboard/quizzes/${q.id}/edit`} className={darkLink}>Continue editing</Link>
+          <Button size="lg" onClick={onPublish} disabled={publish.isPending || !me.data?.emailVerified || archived}>
+            {publish.isPending ? "Publishing…" : "Publish ▶"}
+          </Button>
+        </GameCard>
+      ) : (
+        <>
+          <LobbyCard url={url} code={q.code} />
+          <div className="mt-4 flex flex-wrap gap-2">
+            <Button onClick={() => copyText(url, toast)}>Copy link</Button>
+            <a href={`/host/${q.code}`} target="_blank" rel="noreferrer" className={darkLink}>
+              Open host screen ↗
+            </a>
+            <Button
+              variant="light"
+              disabled={update.isPending || archived}
+              onClick={() =>
+                update.mutate(
+                  { status: q.status === "OPEN" ? "CLOSED" : "OPEN" },
+                  { onSuccess: (r) => toast(r.status === "OPEN" ? "Quiz reopened" : "Quiz closed: no new answers"), onError: (e) => toast(e.message, "error") },
+                )
+              }
+            >
+              {q.status === "OPEN" ? "Close quiz" : "Reopen quiz"}
+            </Button>
+          </div>
+        </>
+      )}
 
       <div className="mt-4 flex flex-wrap gap-2">
-        <Button onClick={() => copyText(url, toast)}>Copy link</Button>
-        <a href={`/host/${q.code}`} target="_blank" rel="noreferrer" className={darkLink}>
-          Open host screen ↗
-        </a>
-        <Button
-          variant="light"
-          disabled={update.isPending}
-          onClick={() =>
-            update.mutate(
-              { status: q.status === "OPEN" ? "CLOSED" : "OPEN" },
-              { onSuccess: (r) => toast(r.status === "OPEN" ? "Quiz reopened" : "Quiz closed: no new answers") },
-            )
-          }
-        >
-          {q.status === "OPEN" ? "Close quiz" : "Reopen quiz"}
+        {q.editable && !archived && (
+          <Link to={`/dashboard/quizzes/${q.id}/edit`} className="press-3d inline-flex min-h-11 items-center rounded-[var(--radius-game)] bg-white px-5 text-sm font-bold text-ink hover:bg-lavender-2">
+            ✎ Edit questions
+          </Link>
+        )}
+        <Button variant="ghost" onClick={onDuplicate} disabled={duplicate.isPending}>
+          {duplicate.isPending ? "Copying…" : "⧉ Duplicate"}
         </Button>
       </div>
 
+      <QuizSettingsCard quiz={q} />
+
       {/* Results as a scoreboard */}
+      {!isDraft && (<>
       <div className="mt-10 mb-4 flex flex-wrap items-center justify-between gap-3">
         <ScoreboardTitle />
         <a
@@ -113,6 +172,7 @@ export function QuizDetailPage() {
           ))}
         </ol>
       )}
+      </>)}
 
       {/* Questions with answer tiles and a % correct bar */}
       <h2 className="mt-10 mb-4 text-2xl font-extrabold text-white">Questions</h2>

@@ -69,7 +69,7 @@ async function playOne(agent: Agent, nickname: string, pick: "right" | "wrong" |
 describe("play: joining", () => {
   it("shows the quiz to anyone with the code; unknown codes 404", async () => {
     const res = await request(app).get(`/api/play/${code}`).expect(200);
-    expect(res.body).toEqual({ title: "Week 3", questionCount: 3, status: "OPEN" });
+    expect(res.body).toMatchObject({ title: "Week 3", questionCount: 3, status: "OPEN", opensAt: null, closesAt: null, totalTimeLimitSec: null });
     await request(app).get(`/api/play/${code.toLowerCase()}`).expect(200);
     await request(app).get("/api/play/ZZZZZZ").expect(404);
     await request(app).get("/api/play/bad!").expect(404);

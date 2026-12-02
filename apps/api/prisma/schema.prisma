@@ -15,6 +15,17 @@ enum Role {
   TRAINER
 }
 
+enum UserStatus {
+  ACTIVE
+  PENDING // waiting for admin approval (only when that setting is on)
+  SUSPENDED
+}
+
+enum TokenType {
+  VERIFY_EMAIL
+  RESET_PASSWORD
+}
+
 enum QuizStatus {
   DRAFT
   OPEN
@@ -22,13 +33,64 @@ enum QuizStatus {
 }
 
 model User {
-  id           String   @id @default(cuid())
-  email        String   @unique
-  name         String
-  passwordHash String
-  role         Role     @default(TRAINER)
-  quizzes      Quiz[]
-  createdAt    DateTime @default(now())
+  id              String      @id @default(cuid())
+  email           String      @unique
+  name            String
+  passwordHash    String? // null = Google-only account
+  role            Role        @default(TRAINER) // TRAINER is shown as "Creator"
+  status          UserStatus  @default(ACTIVE)
+  googleId        String?     @unique
+  avatarUrl       String?
+  emailVerifiedAt DateTime?
+  sessionVersion  Int         @default(0) // +1 signs the user out everywhere
+  lastLoginAt     DateTime?
+  quizzes         Quiz[]
+  tokens          AuthToken[]
+  createdAt       DateTime    @default(now())
+  updatedAt       DateTime    @default(now()) @updatedAt
+}
+
+/**
+ * Email-confirmation and password-reset links. Only the sha256 of the token is stored.
+ */
+model AuthToken {
+  id        String    @id @default(cuid())
+  userId    String
+  user      User      @relation(fields: [userId], references: [id], onDelete: Restrict)
+  type      TokenType
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId, type])
+}
+
+/**
+ * Who did what: sign-ups, publishes, archives and every admin action.
+ */
+model AuditLog {
+  id         String   @id @default(cuid())
+  actorId    String? // null = system / anonymous
+  action     String // "user.signup", "quiz.publish", "admin.user.suspend", …
+  targetType String?
+  targetId   String?
+  meta       Json?
+  ip         String?
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([actorId])
+}
+
+/**
+ * Admin switches, one row per key (defaults live in src/lib/settings.ts).
+ */
+model Setting {
+  key         String   @id
+  value       Json
+  updatedAt   DateTime @updatedAt
+  updatedById String?
 }
 
 model Quiz {
@@ -44,7 +106,17 @@ model Quiz {
   closedAt   DateTime?
   archivedAt DateTime? // archived quizzes are hidden, closed and KEPT (data is never deleted)
 
+  // Timers and schedule
+  defaultTimeLimitSec Int       @default(20) // timer for new questions in the builder
+  revealSec           Int       @default(3) // result screen; 0 = wait for "Next"
+  opensAt             DateTime? // joining is refused before this
+  closesAt            DateTime? // the quiz closes by itself at this time
+  totalTimeLimitSec   Int? // whole-quiz time per player, from joining
+  publishedAt         DateTime?
+  updatedAt           DateTime  @default(now()) @updatedAt
+
   @@index([ownerId])
+  @@index([status])
 }
 
 model Question {

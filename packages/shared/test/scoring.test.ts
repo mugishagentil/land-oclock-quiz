@@ -63,6 +63,7 @@ describe("contract guards", () => {
     score: 0,
     servedAt: "2026-12-01T10:00:00.000Z",
     serverNow: "2026-12-01T10:00:00.100Z",
+    endsAt: null,
     question: { id: "q1", text: "Q?", timeLimitSec: 20, options: [{ id: "o1", text: "A" }, { id: "o2", text: "B" }] },
   };
   it("accepts a clean play-state question", () => {

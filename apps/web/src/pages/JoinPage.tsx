@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from "react";
-import { useNavigate } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { CODE_LENGTH, quizCodeSchema } from "@loc/shared";
 import { Button, Logo } from "../components/ui";
 
@@ -52,6 +52,12 @@ export function JoinPage() {
         )}
       </form>
 
+      <p className="mt-8 text-center text-sm font-semibold text-white/85">
+        Make your own quiz?{" "}
+        <Link to="/signup" className="font-bold text-white underline underline-offset-4 hover:text-white/90">Sign up free</Link>
+        <span className="mx-2 text-white/50">·</span>
+        <Link to="/login" className="font-bold text-white underline underline-offset-4 hover:text-white/90">Sign in</Link>
+      </p>
     </div>
   );
 }

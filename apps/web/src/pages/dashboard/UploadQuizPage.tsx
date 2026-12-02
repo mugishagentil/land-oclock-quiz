@@ -1,10 +1,10 @@
 import { useRef, useState, type DragEvent } from "react";
 import { useNavigate } from "react-router";
 import { LIMITS, parseQuestions, SAMPLE_CSV, toCreateQuizBody, type ParseResult, type ParsedRow } from "@loc/shared";
-import { useCreateQuiz } from "../../api/hooks";
+import { useCreateQuiz, useMe } from "../../api/hooks";
 import { MiniTile, ShapeRow } from "../../components/game";
 import { useToast } from "../../components/toast";
-import { Button, cx, GameCard, GameField, PageTitle } from "../../components/ui";
+import { Button, cx, GameCard, GameField, PageTitle, plural } from "../../components/ui";
 
 function downloadText(text: string, name: string) {
   const url = URL.createObjectURL(new Blob(["﻿" + text], { type: "text/csv" }));
@@ -15,8 +15,12 @@ function downloadText(text: string, name: string) {
   setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
-export function NewQuizPage() {
+/** Builder rows handed over by "Open in builder" (read once by QuizBuilderPage). */
+export const IMPORT_KEY = "loc_builder_import";
+
+export function UploadQuizPage() {
   const navigate = useNavigate();
+  const me = useMe();
   const toast = useToast();
   const create = useCreateQuiz();
   const inputRef = useRef<HTMLInputElement>(null);
@@ -41,17 +45,41 @@ export function NewQuizPage() {
 
   const ready = !!result && result.rows.length > 0 && result.errorCount === 0 && title.trim().length > 0;
 
+  const verified = !!me.data?.emailVerified;
   const onCreate = () => {
     if (!result) return;
-    create.mutate(toCreateQuizBody(title.trim(), result), {
-      onSuccess: (q) => navigate(`/admin/quizzes/${q.id}`),
-      onError: (e) => toast(e.message, "error"),
-    });
+    // Without a confirmed email the quiz is saved as a draft; it can be published after confirming.
+    create.mutate(
+      { ...toCreateQuizBody(title.trim(), result), status: verified ? "OPEN" : "DRAFT" },
+      {
+        onSuccess: (q) => {
+          if (!verified) toast("Saved as a draft. Confirm your email to publish it.");
+          navigate(`/dashboard/quizzes/${q.id}`);
+        },
+        onError: (e) => toast(e.message, "error"),
+      },
+    );
+  };
+
+  const onOpenInBuilder = () => {
+    if (!result) return;
+    try {
+      sessionStorage.setItem(
+        IMPORT_KEY,
+        JSON.stringify({
+          title: title.trim(),
+          questions: result.rows.map((r) => ({ text: r.text, options: r.options, correctIndex: r.correctIndex, timeLimitSec: r.timeLimitSec })),
+        }),
+      );
+    } catch {
+      return toast("Couldn't open the builder in this browser", "error");
+    }
+    navigate("/dashboard/quizzes/new/blank?import=1");
   };
 
   return (
     <div className="pb-24">
-      <PageTitle title="New quiz" subtitle="Upload your questions and check them before you share." back={{ to: "/admin", label: "Your quizzes" }} />
+      <PageTitle title="Upload a quiz" subtitle="Upload your questions and check them before you share." back={{ to: "/dashboard/quizzes/new", label: "Create quiz" }} />
 
       <div className="grid gap-4 lg:grid-cols-[1fr_1.4fr]">
         <GameCard>
@@ -111,7 +139,10 @@ export function NewQuizPage() {
       <div className="fixed inset-x-0 bottom-0 z-20 bg-ink/95 shadow-[0_-3px_0_rgba(0,0,0,0.2)]">
         <div className="mx-auto flex max-w-6xl flex-wrap items-center gap-3 px-4 py-3 sm:px-6">
           <Button size="lg" disabled={!ready || create.isPending} onClick={onCreate}>
-            {create.isPending ? "Creating…" : "Create quiz"}
+            {create.isPending ? "Creating…" : verified ? "Create quiz" : "Save as draft"}
+          </Button>
+          <Button variant="purple" disabled={!result || result.rows.length === 0} onClick={onOpenInBuilder}>
+            Open in builder
           </Button>
           <Button variant="light" onClick={() => downloadText(SAMPLE_CSV, "sample-questions.csv")}>
             Download sample CSV
@@ -120,10 +151,10 @@ export function NewQuizPage() {
             {!result
               ? "Upload a file to continue"
               : result.errorCount
-                ? "Fix the red questions in your file and upload it again"
+                ? "Fix the red questions in your file, or open them in the builder"
                 : !title.trim()
                   ? "Give your quiz a title"
-                  : `${result.rows.length} questions ready`}
+                  : `${plural(result.rows.length, "question")} ready`}
           </span>
         </div>
       </div>
@@ -145,7 +176,7 @@ function Preview({ result }: { result: ParseResult }) {
       >
         {result.errorCount
           ? `${result.errorCount} of ${result.rows.length} questions need fixing`
-          : `${result.rows.length} questions ready`}
+          : `${plural(result.rows.length, "question")} ready`}
       </div>
       <ol className="grid gap-3">
         {result.rows.map((r) => (

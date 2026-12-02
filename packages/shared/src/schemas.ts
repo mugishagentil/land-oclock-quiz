@@ -34,6 +34,15 @@ export const errorCodeSchema = z.enum([
   "WRONG_QUESTION",
   "RATE_LIMITED",
   "INTERNAL",
+  "EMAIL_NOT_VERIFIED",
+  "ACCOUNT_SUSPENDED",
+  "ACCOUNT_PENDING",
+  "SIGNUPS_CLOSED",
+  "QUIZ_HAS_PLAYERS",
+  "QUIZ_NOT_OPEN_YET",
+  "TOKEN_INVALID",
+  "TIME_UP",
+  "LIMIT_REACHED",
 ]);
 
 export const apiErrorSchema = z.object({
@@ -53,13 +62,28 @@ export const healthResponseSchema = z.object({
 
 /* ---------- auth & users ---------- */
 
+/** TRAINER is shown as "Creator" in the app: anyone who signs up gets it. */
 export const roleSchema = z.enum(["ADMIN", "TRAINER"]);
+export const userStatusSchema = z.enum(["ACTIVE", "PENDING", "SUSPENDED"]);
+
+const emailField = z.string().trim().toLowerCase().email("Enter a valid email address").max(200);
+const newPasswordField = z
+  .string()
+  .min(LIMITS.passwordMin, `Use at least ${LIMITS.passwordMin} characters`)
+  .max(200);
+const nameField = z.string().trim().min(1, "Enter your name").max(LIMITS.nameMax);
+const tokenField = z.string().min(20).max(200);
 
 export const userSchema = z.object({
   id,
   email: z.string().email(),
   name: z.string(),
   role: roleSchema,
+  status: userStatusSchema,
+  emailVerified: z.boolean(),
+  hasPassword: z.boolean(),
+  googleLinked: z.boolean(),
+  avatarUrl: z.string().url().nullable(),
 });
 
 export const loginBodySchema = z.object({
@@ -69,20 +93,51 @@ export const loginBodySchema = z.object({
 
 export const authResponseSchema = z.object({ user: userSchema });
 
+/** Public sign-up switches the login and sign-up pages need. */
+export const authConfigSchema = z.object({
+  googleClientId: z.string().nullable(),
+  googleEnabled: z.boolean(),
+  signupsEnabled: z.boolean(),
+  /** Timer for new questions in the builder (admin setting). */
+  defaultTimeLimitSec: int,
+});
+
+export const signupBodySchema = z.object({
+  name: nameField,
+  email: emailField,
+  password: newPasswordField,
+  /** Honeypot: hidden from people, so it must stay empty. */
+  website: z.string().max(200).optional(),
+});
+
+/** `user` is null when the account waits for admin approval (no session yet). */
+export const signupResponseSchema = z.object({ user: userSchema.nullable(), pending: z.boolean() });
+
+/** The ID token from Google's "Sign in with Google" button. */
+export const googleBodySchema = z.object({ credential: z.string().min(20).max(8000) });
+
+export const tokenBodySchema = z.object({ token: tokenField });
+export const forgotPasswordBodySchema = z.object({ email: emailField });
+export const resetPasswordBodySchema = z.object({ token: tokenField, newPassword: newPasswordField });
+
+/** currentPassword can be left out only by accounts that have no password yet (Google-only). */
 export const changePasswordBodySchema = z
   .object({
-    currentPassword: z.string().min(1).max(200),
-    newPassword: z.string().min(LIMITS.passwordMin, `Use at least ${LIMITS.passwordMin} characters`).max(200),
+    currentPassword: z.string().min(1).max(200).optional(),
+    newPassword: newPasswordField,
   })
   .refine((b) => b.currentPassword !== b.newPassword, {
     message: "The new password must be different",
     path: ["newPassword"],
   });
 
+export const updateMeBodySchema = z.object({ name: nameField });
+
 export const createUserBodySchema = z.object({
-  email: z.string().trim().toLowerCase().email(),
-  name: z.string().trim().min(1).max(80),
-  password: z.string().min(LIMITS.passwordMin).max(200),
+  email: emailField,
+  name: nameField,
+  /** Leave out to email the person a link to choose their own password. */
+  password: newPasswordField.optional(),
   role: roleSchema.default("TRAINER"),
 });
 
@@ -105,13 +160,39 @@ export const newQuestionSchema = z
     path: ["correctIndex"],
   });
 
+const timeLimitField = int.min(LIMITS.timeMinSec).max(LIMITS.timeMaxSec);
+const revealSecField = int.min(0).max(LIMITS.revealSecMax);
+const totalTimeField = int.min(LIMITS.totalTimeMinMin * 60).max(LIMITS.totalTimeMaxMin * 60);
+
 export const createQuizBodySchema = z.object({
   title: z.string().trim().min(1).max(LIMITS.titleMax),
   questions: z.array(newQuestionSchema).min(1).max(LIMITS.maxQuestions),
+  /** DRAFT keeps it hidden from players; OPEN publishes it (needs a confirmed email). */
+  status: z.enum(["DRAFT", "OPEN"]).default("OPEN"),
+  defaultTimeLimitSec: timeLimitField.optional(),
+});
+
+/**
+ * A question in an unfinished draft: anything may still be empty. The builder drops empty
+ * answer boxes before saving; correctIndex -1 = no correct answer picked yet.
+ */
+export const draftQuestionSchema = z.object({
+  text: z.string().trim().max(LIMITS.questionMax),
+  options: z.array(z.string().trim().min(1).max(LIMITS.answerMax)).max(LIMITS.maxAnswers),
+  correctIndex: int.min(-1).max(LIMITS.maxAnswers - 1),
+  timeLimitSec: timeLimitField.default(LIMITS.defaultTimeSec),
+});
+
+/** Save a draft (POST /quizzes/draft) or replace a quiz's questions (PUT /quizzes/:id/content). */
+export const quizContentBodySchema = z.object({
+  title: z.string().trim().max(LIMITS.titleMax),
+  questions: z.array(draftQuestionSchema).max(LIMITS.maxQuestions),
+  defaultTimeLimitSec: timeLimitField.optional(),
 });
 
 export const createQuizResponseSchema = z.object({ id, code: z.string() });
 
+/** `status` is the effective one: an OPEN quiz past its closesAt is reported as CLOSED. */
 export const quizSummarySchema = z.object({
   id,
   code: z.string(),
@@ -121,7 +202,17 @@ export const quizSummarySchema = z.object({
   playerCount: nonNegInt,
   createdAt: isoDate,
   archivedAt: isoDate.nullable(),
+  opensAt: isoDate.nullable(),
+  closesAt: isoDate.nullable(),
 });
+
+const quizSettingsShape = {
+  defaultTimeLimitSec: int,
+  revealSec: int,
+  opensAt: isoDate.nullable(),
+  closesAt: isoDate.nullable(),
+  totalTimeLimitSec: int.nullable(),
+};
 
 export const quizListResponseSchema = z.array(quizSummarySchema);
 
@@ -134,6 +225,12 @@ export const quizDetailSchema = z.object({
   createdAt: isoDate,
   closedAt: isoDate.nullable(),
   archivedAt: isoDate.nullable(),
+  publishedAt: isoDate.nullable(),
+  playerCount: nonNegInt,
+  /** Questions can only change while nobody has played. */
+  editable: z.boolean(),
+  owner: z.object({ id, name: z.string(), email: z.string() }),
+  ...quizSettingsShape,
   questions: z.array(
     z.object({
       id,
@@ -151,10 +248,15 @@ export const updateQuizBodySchema = z
     status: z.enum(["OPEN", "CLOSED"]).optional(),
     /** true = archive (hidden + closed, data kept), false = restore */
     archived: z.boolean().optional(),
+    defaultTimeLimitSec: timeLimitField.optional(),
+    /** Sets every question's timer at once (only while nobody has played). */
+    applyTimeLimitSec: timeLimitField.optional(),
+    revealSec: revealSecField.optional(),
+    opensAt: isoDate.nullable().optional(),
+    closesAt: isoDate.nullable().optional(),
+    totalTimeLimitSec: totalTimeField.nullable().optional(),
   })
-  .refine((b) => b.title !== undefined || b.status !== undefined || b.archived !== undefined, {
-    message: "Send a title, a status or archived",
-  });
+  .refine((b) => Object.values(b).some((v) => v !== undefined), { message: "Nothing to change" });
 
 export const quizResultsSchema = z.object({
   players: z.array(
@@ -192,7 +294,12 @@ export const quizResultsSchema = z.object({
 export const publicQuizSchema = z.object({
   title: z.string(),
   questionCount: nonNegInt,
+  /** Effective status (CLOSED once closesAt has passed). */
   status: quizStatusSchema,
+  opensAt: isoDate.nullable(),
+  closesAt: isoDate.nullable(),
+  totalTimeLimitSec: int.nullable(),
+  serverNow: isoDate,
 });
 
 export const joinBodySchema = z.object({
@@ -233,6 +340,8 @@ export const playStateSchema = z.discriminatedUnion("state", [
     question: playQuestionSchema,
     servedAt: isoDate,
     serverNow: isoDate,
+    /** End of this player's whole-quiz time, when the quiz has a total time limit. */
+    endsAt: isoDate.nullable(),
   }),
   /** Answered, but the timer is still running: no correctness or points yet. */
   z
@@ -245,6 +354,7 @@ export const playStateSchema = z.discriminatedUnion("state", [
       pickedOptionId: id.nullable(),
       revealAt: isoDate,
       serverNow: isoDate,
+      endsAt: isoDate.nullable(),
     })
     .strict(),
   /** The timer has ended: show the result, then POST /next. */
@@ -260,6 +370,8 @@ export const playStateSchema = z.discriminatedUnion("state", [
     score: nonNegInt,
     streak: nonNegInt,
     last: z.boolean(),
+    /** Seconds before moving on by itself; 0 = wait for Next. */
+    revealSec: int.min(0),
   }),
   z.object({
     state: z.literal("finished"),
@@ -268,6 +380,8 @@ export const playStateSchema = z.discriminatedUnion("state", [
     total: int.min(1),
     rank: int.min(1),
     playersCount: int.min(1),
+    /** The whole-quiz time ran out before the last question. */
+    timeUp: z.boolean(),
   }),
 ]);
 
@@ -302,3 +416,77 @@ export const leaderboardResponseSchema = z.object({
     }),
   ),
 });
+
+/* ---------- admin console ---------- */
+
+const page = <T extends z.ZodType>(item: T) =>
+  z.object({ items: z.array(item), total: nonNegInt, page: int.min(1), pageSize: int.min(1) });
+
+export const adminStatsSchema = z.object({
+  users: z.object({
+    total: nonNegInt,
+    creators: nonNegInt,
+    admins: nonNegInt,
+    newThisWeek: nonNegInt,
+    pending: nonNegInt,
+    suspended: nonNegInt,
+  }),
+  quizzes: z.object({ total: nonNegInt, open: nonNegInt, draft: nonNegInt, closed: nonNegInt, archived: nonNegInt }),
+  players: z.object({ total: nonNegInt, today: nonNegInt }),
+  answers: z.object({ total: nonNegInt, today: nonNegInt }),
+});
+
+export const adminUserSchema = userSchema.extend({
+  quizCount: nonNegInt,
+  createdAt: isoDate,
+  lastLoginAt: isoDate.nullable(),
+});
+export const adminUserListSchema = page(adminUserSchema);
+
+export const activityEntrySchema = z.object({
+  id,
+  action: z.string(),
+  actor: z.object({ id, name: z.string(), email: z.string() }).nullable(),
+  targetType: z.string().nullable(),
+  targetId: z.string().nullable(),
+  meta: z.record(z.string(), z.unknown()).nullable(),
+  createdAt: isoDate,
+});
+export const activityListSchema = page(activityEntrySchema);
+
+export const adminUserDetailSchema = z.object({
+  user: adminUserSchema,
+  quizzes: z.array(quizSummarySchema),
+  activity: z.array(activityEntrySchema),
+});
+
+export const adminUpdateUserBodySchema = z
+  .object({
+    status: z.enum(["ACTIVE", "SUSPENDED"]).optional(),
+    role: roleSchema.optional(),
+    emailVerified: z.literal(true).optional(),
+    signOutEverywhere: z.literal(true).optional(),
+  })
+  .refine((b) => Object.values(b).some((v) => v !== undefined), { message: "Nothing to change" });
+
+export const adminQuizSchema = quizSummarySchema.extend({
+  owner: z.object({ id, name: z.string(), email: z.string() }),
+});
+export const adminQuizListSchema = page(adminQuizSchema);
+
+export const adminUpdateQuizBodySchema = z
+  .object({
+    status: z.enum(["OPEN", "CLOSED"]).optional(),
+    archived: z.boolean().optional(),
+    ownerId: id.optional(),
+  })
+  .refine((b) => Object.values(b).some((v) => v !== undefined), { message: "Nothing to change" });
+
+export const siteSettingsSchema = z.object({
+  signupsEnabled: z.boolean(),
+  requireApproval: z.boolean(),
+  googleEnabled: z.boolean(),
+  maxQuizzesPerCreator: int.min(1).max(1000),
+  defaultTimeLimitSec: timeLimitField,
+});
+export const updateSiteSettingsBodySchema = siteSettingsSchema.partial();
