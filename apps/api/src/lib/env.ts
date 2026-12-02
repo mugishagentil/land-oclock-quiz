@@ -1,0 +1,10 @@
+/** Typed access to environment variables, read lazily so tests can set them first. */
+export const isProd = () => process.env.NODE_ENV === "production";
+
+export function jwtSecret(): Uint8Array {
+  const s = process.env.JWT_SECRET;
+  if (!s || s.length < 32) {
+    throw new Error("JWT_SECRET must be set to a random string of at least 32 characters");
+  }
+  return new TextEncoder().encode(s);
+}

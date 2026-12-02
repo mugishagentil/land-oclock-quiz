@@ -1,0 +1,111 @@
+// Land O'clock Quiz: database schema (FULLSTACK_PLAN.md §4)
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider  = "postgresql"
+  url       = env("DATABASE_URL") // Neon pooled connection
+  directUrl = env("DIRECT_URL") // Neon direct connection, for migrations
+}
+
+enum Role {
+  ADMIN
+  TRAINER
+}
+
+enum QuizStatus {
+  DRAFT
+  OPEN
+  CLOSED
+}
+
+model User {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  name         String
+  passwordHash String
+  role         Role     @default(TRAINER)
+  quizzes      Quiz[]
+  createdAt    DateTime @default(now())
+}
+
+model Quiz {
+  id        String     @id @default(cuid())
+  code      String     @unique // 6 chars, no O/0/I/1
+  title     String
+  status    QuizStatus @default(OPEN)
+  ownerId   String
+  owner     User       @relation(fields: [ownerId], references: [id])
+  questions Question[]
+  players   Player[]
+  createdAt DateTime   @default(now())
+  closedAt  DateTime?
+
+  @@index([ownerId])
+}
+
+model Question {
+  id           String   @id @default(cuid())
+  quizId       String
+  quiz         Quiz     @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  position     Int // order in the uploaded file
+  text         String
+  timeLimitSec Int      @default(20)
+  options      Option[]
+  answers      Answer[]
+
+  @@unique([quizId, position])
+}
+
+model Option {
+  id         String   @id @default(cuid())
+  questionId String
+  question   Question @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  position   Int // 0..3 as in the file
+  text       String
+  isCorrect  Boolean  @default(false) // NEVER sent to players before they answer
+  answers    Answer[]
+
+  @@unique([questionId, position])
+}
+
+model Player {
+  id            String    @id @default(cuid())
+  quizId        String
+  quiz          Quiz      @relation(fields: [quizId], references: [id], onDelete: Cascade)
+  nickname      String
+  tokenHash     String    @unique // sha256 of the player cookie token
+  questionOrder String[] // this player's shuffled question ids
+  currentIndex  Int       @default(0)
+  score         Int       @default(0)
+  correctCount  Int       @default(0)
+  streak        Int       @default(0)
+  joinedAt      DateTime  @default(now())
+  finishedAt    DateTime?
+  answers       Answer[]
+
+  @@unique([quizId, nickname])
+  @@index([quizId, score])
+}
+
+// Created when a question is SERVED (servedAt + shuffled options),
+// completed when the student answers. One row per player per question.
+model Answer {
+  id          String    @id @default(cuid())
+  playerId    String
+  player      Player    @relation(fields: [playerId], references: [id], onDelete: Cascade)
+  questionId  String
+  question    Question  @relation(fields: [questionId], references: [id], onDelete: Cascade)
+  optionOrder String[] // this player's shuffled option ids
+  servedAt    DateTime  @default(now())
+  optionId    String? // null = no answer / timed out
+  option      Option?   @relation(fields: [optionId], references: [id])
+  answeredAt  DateTime?
+  elapsedMs   Int?
+  isCorrect   Boolean   @default(false)
+  points      Int       @default(0)
+
+  @@unique([playerId, questionId])
+}

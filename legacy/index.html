@@ -1,0 +1,710 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>AI Accelerator Quiz</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Montserrat:wght@500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{
+  --bg:#0d1838; --bg-2:#14224a; --card:#ffffff; --ink:#131c33; --muted:#5d6782; --line:#e3e6ee;
+  --brand:#3e63dd; --brand-ink:#ffffff; --ok:#1f9d55; --bad:#d93a3f; --warn:#b7791f;
+  --t0:#e5484d; --t1:#3e63dd; --t2:#e09a1a; --t3:#12a594;
+  --radius:10px;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%}
+body{background:var(--bg);color:#fff;font-family:Montserrat,system-ui,sans-serif;font-weight:500;-webkit-font-smoothing:antialiased}
+a{color:inherit}
+button{font:inherit;cursor:pointer;border:0;border-radius:var(--radius)}
+button:focus-visible,a:focus-visible,input:focus-visible{outline:3px solid #9db4ff;outline-offset:2px}
+input{font:inherit}
+.top{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:12px 16px;background:rgba(0,0,0,.25)}
+.brand{display:flex;align-items:center;gap:10px;font-weight:800;text-decoration:none;letter-spacing:-.01em}
+.logo{display:grid;grid-template-columns:1fr 1fr;gap:2px;width:26px;height:26px;transform:rotate(-8deg)}
+.logo i{border-radius:2px}.logo i:nth-child(1){background:var(--t0)}.logo i:nth-child(2){background:var(--t1)}.logo i:nth-child(3){background:var(--t2)}.logo i:nth-child(4){background:var(--t3)}
+.wrap{max-width:960px;margin:0 auto;padding:24px 16px 64px}
+.card{background:var(--card);color:var(--ink);border-radius:14px;padding:24px;margin-bottom:20px}
+.card h1,.card h2{margin:0 0 16px;letter-spacing:-.02em}
+.card h1{font-size:1.6rem}.card h2{font-size:1.2rem}
+.muted{color:var(--muted);font-size:.92rem}
+label.field{display:block;font-weight:700;font-size:.9rem;margin-bottom:16px}
+label.field input{display:block;width:100%;margin-top:6px;padding:12px 14px;border:2px solid var(--line);border-radius:var(--radius);color:var(--ink)}
+.drop{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:6px;border:2px dashed #b9c2da;border-radius:12px;padding:28px 16px;text-align:center;cursor:pointer;transition:border-color .15s,background .15s}
+.drop:hover,.drop.over{border-color:var(--brand);background:#f3f6ff}
+.drop strong{font-size:1.05rem}
+.drop input{position:absolute;width:1px;height:1px;opacity:0}
+.btn{display:inline-flex;align-items:center;justify-content:center;gap:8px;padding:12px 20px;font-weight:700;background:var(--brand);color:var(--brand-ink);text-decoration:none;transition:filter .15s,transform .05s}
+.btn:hover{filter:brightness(1.08)}.btn:active{transform:translateY(1px)}
+.btn[disabled]{opacity:.45;cursor:not-allowed;filter:none}
+.btn.ghost{background:rgba(255,255,255,.12);color:#fff}
+.btn.light{background:#eef1f8;color:var(--ink)}
+.btn.big{padding:16px 28px;font-size:1.1rem}
+.row{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.banner{background:#fff6e0;color:#6b4a00;border-radius:12px;padding:14px 16px;margin-bottom:20px;font-size:.92rem;line-height:1.45}
+.table-wrap{overflow-x:auto;margin:16px 0}
+table{border-collapse:collapse;width:100%;font-size:.88rem}
+th,td{text-align:left;padding:8px 10px;border-bottom:1px solid var(--line);vertical-align:top}
+th{font-size:.75rem;text-transform:uppercase;letter-spacing:.04em;color:var(--muted)}
+tr.err td{background:#fff1f1}
+.ans{display:inline-block;margin:0 4px 4px 0;padding:2px 8px;border-radius:6px;background:#eef1f8}
+.ans.right{background:#dcf5e5;color:#11643a;font-weight:700}
+.tag{font-weight:700}.tag.ok{color:var(--ok)}.tag.bad{color:var(--bad)}
+.mine li{display:flex;justify-content:space-between;gap:12px;padding:10px 0;border-bottom:1px solid var(--line)}
+.mine ul{list-style:none;margin:0;padding:0}
+.code{font-family:ui-monospace,Menlo,monospace;font-weight:700;letter-spacing:.08em}
+
+/* Centered screens */
+.center{min-height:calc(100vh - 56px);display:flex;align-items:center;justify-content:center;padding:24px 16px}
+.panel{width:100%;max-width:440px;background:var(--card);color:var(--ink);border-radius:16px;padding:28px;text-align:center}
+.panel h1{margin:0 0 8px;font-size:1.6rem;letter-spacing:-.02em}
+.panel input{width:100%;padding:14px;border:2px solid var(--line);border-radius:var(--radius);font-size:1.15rem;font-weight:700;text-align:center;margin:16px 0 12px;color:var(--ink)}
+.panel .btn{width:100%}
+
+/* Question screen */
+.qscreen{display:flex;flex-direction:column;min-height:100vh;padding:12px 16px 16px;gap:14px;max-width:1100px;margin:0 auto}
+.qbar{display:flex;justify-content:space-between;align-items:center;gap:12px;font-weight:700}
+.pill{background:rgba(255,255,255,.14);padding:6px 14px;border-radius:999px;font-variant-numeric:tabular-nums}
+.qcard{background:#fff;color:var(--ink);border-radius:12px;padding:22px 20px;text-align:center;font-weight:800;font-size:clamp(1.2rem,3.2vw,2rem);line-height:1.25;letter-spacing:-.01em}
+.timer{display:flex;align-items:center;justify-content:center;flex:1;min-height:110px}
+.clock{width:92px;height:92px;border-radius:50%;display:grid;place-items:center;font-size:2.4rem;font-weight:800;background:var(--bg-2);border:4px solid rgba(255,255,255,.18);font-variant-numeric:tabular-nums}
+.clock.low{border-color:var(--t0);animation:pulse 1s infinite}
+@keyframes pulse{50%{transform:scale(1.06)}}
+.tbar{height:6px;background:rgba(255,255,255,.12);border-radius:3px;overflow:hidden}
+.tbar i{display:block;height:100%;background:#fff;transform-origin:left;transition:transform .1s linear}
+.tiles{display:grid;grid-template-columns:1fr;gap:10px}
+@media (min-width:560px){.tiles{grid-template-columns:1fr 1fr}}
+.tile{display:flex;align-items:center;gap:16px;min-height:84px;padding:16px 18px;color:#fff;font-weight:700;font-size:clamp(1rem,2.4vw,1.4rem);text-align:left;box-shadow:inset 0 -5px 0 rgba(0,0,0,.18);transition:filter .12s,transform .05s}
+.tile:hover{filter:brightness(1.08)}.tile:active{transform:translateY(2px)}
+.tile svg{width:34px;height:34px;flex:none;fill:#fff}
+.tile.s0{background:var(--t0)}.tile.s1{background:var(--t1)}.tile.s2{background:var(--t2)}.tile.s3{background:var(--t3)}
+.tile.dim{opacity:.35}
+
+/* Feedback */
+.fb{min-height:100vh;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:12px;padding:24px 16px;text-align:center}
+.fb.ok{background:#16834a}.fb.bad{background:#b3262b}
+.fb .big{font-size:clamp(2rem,7vw,3.2rem);font-weight:800;letter-spacing:-.02em;margin:0}
+.fb .pts{font-size:1.4rem;font-weight:800;background:rgba(0,0,0,.2);padding:8px 18px;border-radius:999px}
+.fb .right{max-width:520px;line-height:1.4}
+
+/* Final */
+.score{font-size:3rem;font-weight:800;letter-spacing:-.02em;margin:8px 0;color:var(--brand);font-variant-numeric:tabular-nums}
+
+/* Board */
+.board{max-width:1100px;margin:0 auto;padding:20px 16px 64px}
+.join{display:grid;grid-template-columns:1fr auto;gap:20px;align-items:center;background:#fff;color:var(--ink);border-radius:14px;padding:20px}
+.join .url{font-size:clamp(1rem,2.6vw,1.6rem);font-weight:800;word-break:break-all}
+.join .bigcode{font-size:clamp(2rem,6vw,3.4rem);font-weight:800;letter-spacing:.06em;color:var(--brand)}
+#qr{background:#fff;padding:6px;border-radius:8px;line-height:0}
+#qr img,#qr canvas{width:150px;height:150px}
+.stats{display:flex;gap:10px;flex-wrap:wrap;margin:16px 0}
+.lb{list-style:none;margin:0;padding:0;display:flex;flex-direction:column;gap:8px}
+.lb li{display:grid;grid-template-columns:44px 1fr auto auto;gap:14px;align-items:center;background:#fff;color:var(--ink);border-radius:10px;padding:12px 16px;font-weight:700}
+.lb .rk{font-weight:800;font-size:1.2rem;text-align:center}
+.lb .nm{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:1.1rem}
+.lb .pg{color:var(--muted);font-size:.85rem}
+.lb .sc{font-weight:800;font-size:1.2rem;font-variant-numeric:tabular-nums}
+.lb li.g1{box-shadow:inset 6px 0 0 #e0a800}.lb li.g2{box-shadow:inset 6px 0 0 #a3acbf}.lb li.g3{box-shadow:inset 6px 0 0 #c2733a}
+.empty{background:rgba(255,255,255,.08);border-radius:12px;padding:32px 16px;text-align:center;color:#c9d1ea}
+@media (max-width:640px){.join{grid-template-columns:1fr}#qr{justify-self:start}.lb li{grid-template-columns:32px 1fr auto;}.lb .pg{display:none}}
+
+/* Podium */
+.podium{position:fixed;inset:0;background:rgba(8,14,34,.96);display:flex;flex-direction:column;align-items:center;justify-content:center;gap:24px;padding:24px 16px;z-index:10}
+.podium h2{font-size:2rem;margin:0}
+.steps{display:flex;align-items:flex-end;gap:12px;width:100%;max-width:720px}
+.step{flex:1;display:flex;flex-direction:column;align-items:center;gap:8px;opacity:0;transform:translateY(30px);transition:opacity .5s,transform .5s}
+.step.show{opacity:1;transform:none}
+.step .who{font-weight:800;font-size:clamp(1rem,2.6vw,1.4rem);text-align:center;word-break:break-word}
+.step .blk{width:100%;border-radius:10px 10px 0 0;display:flex;flex-direction:column;align-items:center;justify-content:flex-start;padding-top:12px;font-weight:800}
+.step .blk b{font-size:2.2rem}
+.step.p1 .blk{height:220px;background:#e0a800;color:#3b2c00}.step.p2 .blk{height:160px;background:#a3acbf;color:#1d2433}.step.p3 .blk{height:120px;background:#c2733a;color:#2e1607}
+.toast{position:fixed;bottom:20px;left:50%;transform:translateX(-50%);background:#fff;color:var(--ink);padding:10px 18px;border-radius:999px;font-weight:700;box-shadow:0 6px 24px rgba(0,0,0,.3);z-index:20}
+.spin{width:36px;height:36px;border:4px solid rgba(255,255,255,.2);border-top-color:#fff;border-radius:50%;animation:sp 1s linear infinite}
+@keyframes sp{to{transform:rotate(360deg)}}
+@media (prefers-reduced-motion:reduce){*{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+<div id="app"></div>
+
+<script src="https://cdnjs.cloudflare.com/ajax/libs/PapaParse/5.4.1/papaparse.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/qrcodejs/1.0.0/qrcode.min.js"></script>
+<script>
+/* =====================================================================
+   SETUP: paste your Firebase web config here (see README.md).
+   While this is null the app runs in DEMO MODE: everything is saved in
+   this browser only, so it works for testing in several tabs but NOT
+   across students' phones.
+   ===================================================================== */
+const FIREBASE_CONFIG = null;
+/* Example:
+const FIREBASE_CONFIG = {
+  apiKey: "...",
+  authDomain: "your-project.firebaseapp.com",
+  databaseURL: "https://your-project-default-rtdb.firebaseio.com",
+  projectId: "your-project",
+  appId: "..."
+};
+*/
+
+const FIREBASE_VERSION = '10.12.2';
+const DEFAULT_TIME = 20;
+
+/* ---------- helpers ---------- */
+const $ = (s, r = document) => r.querySelector(s);
+const app = $('#app');
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const LS = {
+  get(k){ try { return JSON.parse(localStorage.getItem(k)); } catch { return null; } },
+  set(k,v){ try { localStorage.setItem(k, JSON.stringify(v)); } catch {} }
+};
+const SS = {
+  get(k){ try { return sessionStorage.getItem(k); } catch { return null; } },
+  set(k,v){ try { sessionStorage.setItem(k, v); } catch {} }
+};
+const randId = (n = 20) => Array.from(crypto.getRandomValues(new Uint8Array(n)), b => 'abcdefghijklmnopqrstuvwxyz0123456789'[b % 36]).join('');
+function genCode(){
+  const A = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  return Array.from(crypto.getRandomValues(new Uint8Array(6)), b => A[b % A.length]).join('');
+}
+function shuffle(n){
+  const a = Array.from({length:n}, (_, i) => i);
+  for (let i = n - 1; i > 0; i--){
+    const j = crypto.getRandomValues(new Uint32Array(1))[0] % (i + 1);
+    [a[i], a[j]] = [a[j], a[i]];
+  }
+  return a;
+}
+function toast(msg){
+  const t = document.createElement('div'); t.className = 'toast'; t.textContent = msg;
+  document.body.appendChild(t); setTimeout(() => t.remove(), 2200);
+}
+function download(text, name, type = 'text/csv'){
+  const url = URL.createObjectURL(new Blob(['﻿' + text], {type}));
+  const a = document.createElement('a'); a.href = url; a.download = name; a.click();
+  setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+async function copy(text){
+  try { await navigator.clipboard.writeText(text); toast('Link copied'); }
+  catch { prompt('Copy this link:', text); }
+}
+const quizUrl = code => location.origin + location.pathname + '#quiz=' + code;
+
+/* SHA-256 (sync, ASCII input). Used so correct answers are not stored as plain text. */
+function sha256(ascii){
+  const rr = (v, a) => (v >>> a) | (v << (32 - a));
+  const K = sha256.K || (sha256.K = (() => {
+    const k = [], h = []; let n = 2;
+    const isPrime = x => { for (let d = 2; d * d <= x; d++) if (x % d === 0) return false; return true; };
+    while (k.length < 64){ if (isPrime(n)){ if (h.length < 8) h.push((Math.pow(n, 1/2) * 4294967296) | 0); k.push((Math.pow(n, 1/3) * 4294967296) | 0); } n++; }
+    sha256.H0 = h; return k;
+  })());
+  const bytes = [];
+  for (let i = 0; i < ascii.length; i++){ const c = ascii.charCodeAt(i); if (c > 255) throw new Error('ASCII only'); bytes.push(c); }
+  const bitLen = bytes.length * 8;
+  bytes.push(0x80);
+  while (bytes.length % 64 !== 56) bytes.push(0);
+  for (let i = 7; i >= 0; i--) bytes.push(i >= 4 ? 0 : (bitLen >>> (i * 8)) & 0xff);
+  let H = sha256.H0.slice();
+  const w = new Array(64);
+  for (let off = 0; off < bytes.length; off += 64){
+    for (let i = 0; i < 16; i++) w[i] = (bytes[off+4*i] << 24) | (bytes[off+4*i+1] << 16) | (bytes[off+4*i+2] << 8) | bytes[off+4*i+3];
+    for (let i = 16; i < 64; i++){
+      const s0 = rr(w[i-15], 7) ^ rr(w[i-15], 18) ^ (w[i-15] >>> 3);
+      const s1 = rr(w[i-2], 17) ^ rr(w[i-2], 19) ^ (w[i-2] >>> 10);
+      w[i] = (w[i-16] + s0 + w[i-7] + s1) | 0;
+    }
+    let [a, b, c, d, e, f, g, h] = H;
+    for (let i = 0; i < 64; i++){
+      const S1 = rr(e, 6) ^ rr(e, 11) ^ rr(e, 25);
+      const ch = (e & f) ^ (~e & g);
+      const t1 = (h + S1 + ch + K[i] + w[i]) | 0;
+      const S0 = rr(a, 2) ^ rr(a, 13) ^ rr(a, 22);
+      const mj = (a & b) ^ (a & c) ^ (b & c);
+      const t2 = (S0 + mj) | 0;
+      h = g; g = f; f = e; e = (d + t1) | 0; d = c; c = b; b = a; a = (t1 + t2) | 0;
+    }
+    H = [H[0]+a, H[1]+b, H[2]+c, H[3]+d, H[4]+e, H[5]+f, H[6]+g, H[7]+h].map(x => x | 0);
+  }
+  return H.map(x => (x >>> 0).toString(16).padStart(8, '0')).join('');
+}
+const answerHash = (code, qi, ai) => sha256(code + ':' + qi + ':' + ai);
+
+const SHAPES = [
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3 23 21H1z"/></svg>',
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 1 23 12 12 23 1 12z"/></svg>',
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="11"/></svg>',
+  '<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="2" width="20" height="20"/></svg>'
+];
+const SHAPE_NAMES = ['Triangle', 'Diamond', 'Circle', 'Square'];
+const LOGO = '<span class="logo" aria-hidden="true"><i></i><i></i><i></i><i></i></span>';
+const topbar = (right = '') => `<header class="top"><a class="brand" href="#">${LOGO}AI Accelerator Quiz</a><div class="row">${right}</div></header>`;
+
+/* ---------- storage: Firebase, or browser-only demo mode ---------- */
+let store;
+function loadScript(src){
+  return new Promise((ok, fail) => { const s = document.createElement('script'); s.src = src; s.onload = ok; s.onerror = () => fail(new Error('Could not load ' + src)); document.head.appendChild(s); });
+}
+async function initStore(){
+  if (FIREBASE_CONFIG){
+    const base = `https://www.gstatic.com/firebasejs/${FIREBASE_VERSION}/`;
+    await loadScript(base + 'firebase-app-compat.js');
+    await Promise.all([loadScript(base + 'firebase-auth-compat.js'), loadScript(base + 'firebase-database-compat.js')]);
+    firebase.initializeApp(FIREBASE_CONFIG);
+    const cred = await firebase.auth().signInAnonymously();
+    const db = firebase.database();
+    let offset = 0;
+    db.ref('.info/serverTimeOffset').on('value', s => { offset = s.val() || 0; });
+    const val = async path => (await db.ref(path).get()).val();
+    const listen = (path, cb) => { const r = db.ref(path); const f = r.on('value', s => cb(s.val())); return () => r.off('value', f); };
+    store = {
+      mode: 'firebase',
+      uid: cred.user.uid,
+      studentId: () => cred.user.uid,
+      now: () => Date.now() + offset,
+      getQuiz: c => val('quizzes/' + c),
+      createQuiz: (c, q) => db.ref('quizzes/' + c).set(q),
+      setOpen: (c, v) => db.ref(`quizzes/${c}/open`).set(v),
+      onQuiz: (c, cb) => listen('quizzes/' + c, cb),
+      getPlayers: async c => (await val('players/' + c)) || {},
+      getPlayer: (c, id) => val(`players/${c}/${id}`),
+      setPlayer: (c, id, p) => db.ref(`players/${c}/${id}`).set(p),
+      updatePlayer: (c, id, patch) => db.ref(`players/${c}/${id}`).update(patch),
+      onPlayers: (c, cb) => listen('players/' + c, v => cb(v || {}))
+    };
+  } else {
+    let adminId = LS.get('aaq:admin'); if (!adminId){ adminId = randId(); LS.set('aaq:admin', adminId); }
+    const poll = (fn, cb) => { let last = ''; const run = () => { const v = fn(); const s = JSON.stringify(v); if (s !== last){ last = s; cb(v); } }; run(); const t = setInterval(run, 700); return () => clearInterval(t); };
+    const applyPatch = (obj, patch) => {
+      for (const [k, v] of Object.entries(patch)){
+        const parts = k.split('/'); let o = obj;
+        while (parts.length > 1){ const p = parts.shift(); o = o[p] = o[p] || {}; }
+        if (v === null) delete o[parts[0]]; else o[parts[0]] = v;
+      }
+      return obj;
+    };
+    store = {
+      mode: 'local',
+      uid: adminId,
+      // one student per browser TAB in demo mode, so you can test with several tabs
+      studentId: () => { let id = SS.get('aaq:student'); if (!id){ id = randId(); SS.set('aaq:student', id); } return id; },
+      now: () => Date.now(),
+      getQuiz: async c => LS.get('aaq:quiz:' + c),
+      createQuiz: async (c, q) => LS.set('aaq:quiz:' + c, q),
+      setOpen: async (c, v) => { const q = LS.get('aaq:quiz:' + c); if (q){ q.open = v; LS.set('aaq:quiz:' + c, q); } },
+      onQuiz: (c, cb) => poll(() => LS.get('aaq:quiz:' + c), cb),
+      getPlayers: async c => LS.get('aaq:players:' + c) || {},
+      getPlayer: async (c, id) => (LS.get('aaq:players:' + c) || {})[id] || null,
+      setPlayer: async (c, id, p) => { const all = LS.get('aaq:players:' + c) || {}; all[id] = p; LS.set('aaq:players:' + c, all); },
+      updatePlayer: async (c, id, patch) => { const all = LS.get('aaq:players:' + c) || {}; all[id] = applyPatch(all[id] || {}, patch); LS.set('aaq:players:' + c, all); },
+      onPlayers: (c, cb) => poll(() => LS.get('aaq:players:' + c) || {}, cb)
+    };
+  }
+}
+
+/* ---------- router ---------- */
+let cleanups = [];
+function onLeave(fn){ cleanups.push(fn); }
+function render(html){ app.innerHTML = html; window.scrollTo(0, 0); }
+function route(){
+  cleanups.forEach(f => { try { f(); } catch {} }); cleanups = [];
+  const p = new URLSearchParams(location.hash.slice(1));
+  const quiz = (p.get('quiz') || '').toUpperCase().trim();
+  const board = (p.get('board') || '').toUpperCase().trim();
+  if (quiz) return studentView(quiz);
+  if (board) return boardView(board);
+  if (p.has('admin')) return adminView();
+  return homeView();
+}
+const loadingScreen = () => render(`<div class="center"><div class="spin" role="status" aria-label="Loading"></div></div>`);
+const messageScreen = (title, text, extra = '') => render(topbar() + `<div class="center"><div class="panel"><h1>${esc(title)}</h1><p class="muted">${text}</p>${extra}</div></div>`);
+
+/* ---------- home ---------- */
+function homeView(){
+  render(topbar(`<a class="btn ghost" href="#admin">Create a quiz</a>`) + `
+  <div class="center"><form class="panel" id="f">
+    <h1>Join a quiz</h1>
+    <p class="muted">Enter the code your trainer shared.</p>
+    <input id="code" maxlength="6" autocomplete="off" placeholder="Quiz code" aria-label="Quiz code" style="text-transform:uppercase;letter-spacing:.1em">
+    <button class="btn big">Enter</button>
+  </form></div>`);
+  $('#f').onsubmit = e => { e.preventDefault(); const c = $('#code').value.trim().toUpperCase(); if (c) location.hash = 'quiz=' + c; };
+}
+
+/* ---------- admin: upload & create ---------- */
+const SAMPLE_CSV = `question,answer1,answer2,answer3,answer4,correct,time
+What does AI stand for?,Advanced Information,Artificial Intelligence,Apple Internet,Automatic Internet,2,20
+AI sometimes gives wrong answers that sound correct. What is this called?,Hallucination,Overfitting,Buffering,Phishing,1,20
+Which of these is a large language model?,Excel,Claude,Photoshop,Zoom,2,15
+"A prompt is…",A message you give to an AI,A computer virus,A type of keyboard,A charging cable,1,15
+AI can read and understand images.,True,False,,,1,10
+`;
+
+function parseQuestions(text){
+  const res = Papa.parse(text.replace(/^﻿/, ''), {skipEmptyLines: 'greedy', delimiter: ''});
+  let data = res.data.map(r => r.map(c => String(c ?? '').trim()));
+  if (!data.length) return [];
+  const cols = ['question', 'answer1', 'answer2', 'answer3', 'answer4', 'correct', 'time'];
+  let idx = Object.fromEntries(cols.map((c, i) => [c, i]));
+  const head = data[0].map(h => h.toLowerCase().replace(/[^a-z0-9]/g, ''));
+  const hasHeader = head.some(h => h.startsWith('question'));
+  if (hasHeader){
+    const find = (...names) => head.findIndex(h => names.includes(h));
+    idx = {
+      question: find('question', 'questions', 'questionmax120characters'),
+      answer1: find('answer1', 'a1', 'option1', 'answer1max75characters'),
+      answer2: find('answer2', 'a2', 'option2', 'answer2max75characters'),
+      answer3: find('answer3', 'a3', 'option3', 'answer3max75characters'),
+      answer4: find('answer4', 'a4', 'option4', 'answer4max75characters'),
+      correct: find('correct', 'correctanswer', 'correctanswers', 'answer', 'correctanswerschooseatleastone'),
+      time: find('time', 'timelimit', 'timelimitsec', 'seconds', 'timelimitsec5103060901202405')
+    };
+    data = data.slice(1);
+  }
+  return data.map((r, n) => {
+    const g = k => (idx[k] >= 0 ? (r[idx[k]] ?? '') : '');
+    const raw = [g('answer1'), g('answer2'), g('answer3'), g('answer4')];
+    const errors = [];
+    const q = g('question');
+    if (!q) errors.push('question is empty');
+    else if (q.length > 200) errors.push('question is over 200 characters');
+    if (!raw[0] || !raw[1]) errors.push('answer1 and answer2 are required');
+    if (!raw[2] && raw[3]) errors.push('answer4 is filled but answer3 is empty');
+    const answers = raw.filter(Boolean);
+    if (answers.some(a => a.length > 100)) errors.push('an answer is over 100 characters');
+    const c = g('correct');
+    let correct = -1;
+    if (/^\d+$/.test(c)){
+      correct = +c - 1;
+      if (correct < 0 || correct >= answers.length) errors.push(answers.length >= 2 && +c <= 4 ? `correct = ${c} but answer${c} is empty` : `correct must be a number from 1 to ${Math.max(answers.length, 2)}`);
+    } else if (/^\d+(\s*[,;]\s*\d+)+$/.test(c)){
+      errors.push('only one correct answer per question is supported');
+    } else if (c){
+      correct = answers.findIndex(a => a.toLowerCase() === c.toLowerCase());
+      if (correct < 0) errors.push(`correct "${c}" doesn't match any answer`);
+    } else errors.push('correct is empty');
+    let time = DEFAULT_TIME;
+    const t = g('time');
+    if (t){
+      time = Number(t);
+      if (!Number.isFinite(time) || time < 5 || time > 120){ errors.push('time must be 5–120 seconds'); time = DEFAULT_TIME; }
+    }
+    return {line: n + (hasHeader ? 2 : 1), q, answers, correct, time: Math.round(time), errors};
+  });
+}
+
+function adminView(){
+  const demo = store.mode === 'local';
+  render(topbar(`<a class="btn ghost" href="#">Join page</a>`) + `
+  <main class="wrap">
+    ${demo ? `<div class="banner"><strong>Demo mode.</strong> Quizzes are saved in this browser only, so you can test with several tabs, but students' phones won't see them. To share with students, add your Firebase settings at the top of <code>index.html</code> (see README.md).</div>` : ''}
+    <section class="card">
+      <h1>Create a quiz</h1>
+      <label class="field">Quiz title<input id="title" maxlength="60" placeholder="AI Accelerator – Week 3"></label>
+      <label class="drop" id="drop">
+        <strong>Upload questions (.csv or .dat)</strong>
+        <span class="muted" id="fname">Click to choose a file, or drop it here</span>
+        <input type="file" id="file" accept=".csv,.dat,.txt,.tsv,text/csv,text/plain">
+      </label>
+      <p class="muted">Columns: <code>question, answer1, answer2, answer3, answer4, correct, time</code>. <code>correct</code> is the answer number (1–4); <code>time</code> is seconds (default ${DEFAULT_TIME}). Answers 3 and 4 are optional. <a href="#" id="sample">Download a sample CSV</a></p>
+      <div id="preview"></div>
+      <button class="btn big" id="create" disabled>Create quiz</button>
+    </section>
+    <section class="card mine" id="mine"></section>
+  </main>`);
+
+  let rows = [];
+  const showMine = () => {
+    const mine = (LS.get('aaq:mine') || []).slice().reverse();
+    $('#mine').innerHTML = `<h2>Your quizzes</h2>` + (mine.length
+      ? `<ul>${mine.map(m => `<li><span><span class="code">${esc(m.code)}</span> · ${esc(m.title)} <span class="muted">· ${new Date(m.createdAt).toLocaleDateString()}</span></span><a href="#board=${esc(m.code)}">Open host screen →</a></li>`).join('')}</ul>`
+      : `<p class="muted">Quizzes you create in this browser will appear here.</p>`);
+  };
+  showMine();
+
+  $('#sample').onclick = e => { e.preventDefault(); download(SAMPLE_CSV, 'sample-questions.csv'); };
+
+  const handleFile = async file => {
+    if (!file) return;
+    $('#fname').textContent = file.name;
+    if (!$('#title').value) $('#title').value = file.name.replace(/\.[^.]+$/, '').replace(/[-_]+/g, ' ');
+    rows = parseQuestions(await file.text());
+    const bad = rows.filter(r => r.errors.length);
+    $('#preview').innerHTML = !rows.length ? `<p class="tag bad">No questions found in this file.</p>` : `
+      <p class="tag ${bad.length ? 'bad' : 'ok'}">${bad.length ? `${bad.length} of ${rows.length} rows need fixing. Fix them in the file and upload again.` : `${rows.length} questions ready.`}</p>
+      <div class="table-wrap"><table>
+        <thead><tr><th>Line</th><th>Question</th><th>Answers</th><th>Time</th><th>Status</th></tr></thead>
+        <tbody>${rows.map(r => `<tr class="${r.errors.length ? 'err' : ''}">
+          <td>${r.line}</td><td>${esc(r.q)}</td>
+          <td>${r.answers.map((a, i) => `<span class="ans ${i === r.correct ? 'right' : ''}">${esc(a)}</span>`).join('')}</td>
+          <td>${r.time}s</td>
+          <td>${r.errors.length ? `<span class="tag bad">${esc(r.errors.join('; '))}</span>` : '<span class="tag ok">OK</span>'}</td>
+        </tr>`).join('')}</tbody>
+      </table></div>`;
+    $('#create').disabled = !rows.length || bad.length > 0;
+  };
+  $('#file').onchange = e => handleFile(e.target.files[0]);
+  const drop = $('#drop');
+  drop.ondragover = e => { e.preventDefault(); drop.classList.add('over'); };
+  drop.ondragleave = () => drop.classList.remove('over');
+  drop.ondrop = e => { e.preventDefault(); drop.classList.remove('over'); handleFile(e.dataTransfer.files[0]); };
+
+  $('#create').onclick = async () => {
+    const btn = $('#create'); btn.disabled = true; btn.textContent = 'Creating…';
+    try {
+      let code;
+      for (let i = 0; i < 10; i++){ code = genCode(); if (!(await store.getQuiz(code))) break; }
+      const title = $('#title').value.trim() || 'AI Accelerator Quiz';
+      await store.createQuiz(code, {
+        title, createdAt: store.now(), open: true, owner: store.uid,
+        questions: rows.map(r => ({q: r.q, answers: r.answers, time: r.time})),
+        key: rows.map((r, i) => answerHash(code, i, r.correct))
+      });
+      const mine = LS.get('aaq:mine') || []; mine.push({code, title, createdAt: Date.now()}); LS.set('aaq:mine', mine);
+      location.hash = 'board=' + code;
+    } catch (err){
+      btn.disabled = false; btn.textContent = 'Create quiz';
+      toast('Could not create the quiz: ' + err.message);
+    }
+  };
+}
+
+/* ---------- student ---------- */
+async function studentView(code){
+  loadingScreen();
+  const quiz = await store.getQuiz(code);
+  if (!quiz) return messageScreen('Quiz not found', `There is no quiz with code <span class="code">${esc(code)}</span>. Check the link with your trainer.`, `<a class="btn" href="#">Try another code</a>`);
+  const n = quiz.questions.length;
+  const pid = store.studentId();
+  let me = await store.getPlayer(code, pid);
+  let timer = null;
+  onLeave(() => clearInterval(timer));
+
+  if (me) return play();
+  if (!quiz.open) return messageScreen('Quiz closed', 'This quiz is not accepting new players any more.');
+
+  render(topbar() + `<div class="center"><form class="panel" id="f">
+    <h1>${esc(quiz.title)}</h1>
+    <p class="muted">${n} questions · answer fast for more points</p>
+    <input id="name" maxlength="20" autocomplete="off" placeholder="Your nickname" aria-label="Your nickname" required>
+    <button class="btn big" id="go">Start</button>
+  </form></div>`);
+  $('#name').focus();
+  $('#f').onsubmit = async e => {
+    e.preventDefault();
+    let name = $('#name').value.trim().replace(/\s+/g, ' ');
+    if (!name) return;
+    $('#go').disabled = true;
+    try {
+      const fresh = await store.getQuiz(code);
+      if (!fresh || !fresh.open) return messageScreen('Quiz closed', 'This quiz is not accepting new players any more.');
+      const taken = new Set(Object.values(await store.getPlayers(code)).map(p => (p.name || '').toLowerCase()));
+      if (taken.has(name.toLowerCase())){ let i = 2; while (taken.has(`${name} ${i}`.toLowerCase())) i++; name = `${name} ${i}`; toast(`Name taken, you're "${name}"`); }
+      me = {
+        name, score: 0, correct: 0, streak: 0, current: 0,
+        order: shuffle(n),
+        aorders: quiz.questions.map(q => shuffle(q.answers.length)),
+        joinedAt: store.now(), qStart: null, qFor: null, finishedAt: null
+      };
+      await store.setPlayer(code, pid, me);
+      play();
+    } catch (err){
+      $('#go').disabled = false; toast('Could not join: ' + err.message);
+    }
+  };
+
+  function play(){
+    clearInterval(timer);
+    if (me.current >= n) return finalScreen();
+    const qi = me.order[me.current];
+    const Q = quiz.questions[qi];
+    const ao = me.aorders[qi];
+    if (me.qStart == null || me.qFor !== qi){
+      me.qStart = store.now(); me.qFor = qi;
+      store.updatePlayer(code, pid, {qStart: me.qStart, qFor: qi}).catch(() => {});
+    }
+    const limit = Q.time * 1000;
+    render(`<div class="qscreen">
+      <div class="qbar"><span class="pill">${me.current + 1} / ${n}</span><span class="pill">${me.score} pts</span></div>
+      <div class="qcard">${esc(Q.q)}</div>
+      <div class="timer"><div class="clock" id="clock" aria-live="off">${Q.time}</div></div>
+      <div class="tbar"><i id="tb"></i></div>
+      <div class="tiles">${ao.map((ai, pos) => `<button class="tile s${pos}" data-a="${ai}" aria-label="${SHAPE_NAMES[pos]}: ${esc(Q.answers[ai])}">${SHAPES[pos]}<span>${esc(Q.answers[ai])}</span></button>`).join('')}</div>
+    </div>`);
+    let done = false;
+    const tick = () => {
+      const left = Math.max(0, limit - (store.now() - me.qStart));
+      const secs = Math.ceil(left / 1000);
+      const clock = $('#clock'); if (!clock) return;
+      clock.textContent = secs; clock.classList.toggle('low', secs <= 5);
+      $('#tb').style.transform = `scaleX(${left / limit})`;
+      if (left <= 0) answer(-1);
+    };
+    app.querySelectorAll('.tile').forEach(b => b.onclick = () => answer(+b.dataset.a, b));
+    timer = setInterval(tick, 100); tick();
+
+    async function answer(choice, btn){
+      if (done) return; done = true; clearInterval(timer);
+      app.querySelectorAll('.tile').forEach(b => { b.disabled = true; if (b !== btn) b.classList.add('dim'); });
+      const ms = Math.max(0, Math.min(limit, store.now() - me.qStart));
+      const ok = choice >= 0 && answerHash(code, qi, choice) === quiz.key[qi];
+      const streak = ok ? (me.streak || 0) + 1 : 0;
+      const bonus = ok ? Math.min((streak - 1) * 100, 500) : 0;
+      const pts = ok ? Math.round(1000 * (1 - (ms / limit) / 2)) + bonus : 0;
+      const patch = {
+        ['answers/q' + qi]: {c: choice, ms, ok, pts},
+        score: me.score + pts, correct: me.correct + (ok ? 1 : 0), streak,
+        current: me.current + 1, qStart: null, qFor: null
+      };
+      if (me.current + 1 >= n) patch.finishedAt = store.now();
+      try { await store.updatePlayer(code, pid, patch); }
+      catch (err){ done = false; return messageScreen('Could not save your answer', esc(err.message) + '<br>The quiz may have been closed.'); }
+      me = {...me, score: patch.score, correct: patch.correct, streak, current: patch.current, qStart: null, qFor: null, finishedAt: patch.finishedAt ?? me.finishedAt};
+      const rightIdx = Q.answers.findIndex((_, i) => answerHash(code, qi, i) === quiz.key[qi]);
+      render(`<div class="fb ${ok ? 'ok' : 'bad'}" role="status">
+        <p class="big">${ok ? 'Correct!' : choice < 0 ? "Time's up!" : 'Not quite'}</p>
+        <span class="pts">${ok ? '+' + pts : '+0'}${bonus ? ` <small>(streak ×${streak})</small>` : ''}</span>
+        ${ok ? '' : `<p class="right">Correct answer: <strong>${esc(Q.answers[rightIdx])}</strong></p>`}
+        <button class="btn ghost" id="next">${me.current >= n ? 'See my score' : 'Next question'}</button>
+      </div>`);
+      const go = () => { clearTimeout(t); play(); };
+      const t = setTimeout(go, 2500);
+      onLeave(() => clearTimeout(t));
+      $('#next').onclick = go;
+    }
+  }
+
+  function finalScreen(){
+    render(topbar() + `<div class="center"><div class="panel">
+      <h1>Well done, ${esc(me.name)}!</h1>
+      <p class="muted">${esc(quiz.title)}</p>
+      <div class="score">${me.score.toLocaleString()}</div>
+      <p><strong>${me.correct} / ${n}</strong> correct</p>
+      <p class="muted" id="rank">Working out your rank…</p>
+    </div></div>`);
+    onLeave(store.onPlayers(code, players => {
+      const list = rankPlayers(players);
+      const pos = list.findIndex(p => p.id === pid) + 1;
+      const playing = list.filter(p => !p.finishedAt).length;
+      const el = $('#rank'); if (!el) return;
+      el.innerHTML = `You're <strong>#${pos}</strong> of ${list.length}` + (playing ? ` · ${playing} still playing, your rank may change` : '');
+    }));
+  }
+}
+
+function rankPlayers(players){
+  return Object.entries(players || {}).map(([id, p]) => ({id, ...p}))
+    .sort((a, b) => (b.score || 0) - (a.score || 0) || (a.finishedAt || Infinity) - (b.finishedAt || Infinity));
+}
+
+/* ---------- host / leaderboard ---------- */
+async function boardView(code){
+  loadingScreen();
+  let quiz = await store.getQuiz(code);
+  if (!quiz) return messageScreen('Quiz not found', `No quiz with code <span class="code">${esc(code)}</span>.`, `<a class="btn" href="#admin">Create a quiz</a>`);
+  const n = quiz.questions.length;
+  const isHost = store.mode === 'local' || quiz.owner === store.uid;
+  const url = quizUrl(code);
+  let players = {};
+
+  render(topbar(isHost ? `<a class="btn ghost" href="#admin">New quiz</a>` : '') + `
+  <div class="board">
+    <section class="join">
+      <div>
+        <div class="muted">Open this link on your phone</div>
+        <div class="url">${esc(url.replace(/^https?:\/\//, ''))}</div>
+        <div class="muted" style="margin-top:8px">or go to the join page and enter code</div>
+        <div class="bigcode">${esc(code)}</div>
+      </div>
+      <div id="qr" aria-label="QR code for the quiz link"></div>
+    </section>
+    <div class="stats">
+      <span class="pill" id="count">0 players</span>
+      <span class="pill" id="done">0 finished</span>
+      <span class="pill" id="state"></span>
+    </div>
+    ${isHost ? `<div class="row" style="margin-bottom:16px">
+      <button class="btn" id="copy">Copy link</button>
+      <button class="btn ghost" id="podiumBtn">Show podium</button>
+      <button class="btn ghost" id="csv">Download results</button>
+      <button class="btn ghost" id="toggle"></button>
+    </div>` : ''}
+    <h2 style="margin:8px 0 12px">${esc(quiz.title)} · leaderboard</h2>
+    <ol class="lb" id="lb"></ol>
+    <div class="empty" id="empty">Waiting for players to join…</div>
+  </div>`);
+
+  try { new QRCode($('#qr'), {text: url, width: 300, height: 300, colorDark: '#0d1838', colorLight: '#ffffff', correctLevel: QRCode.CorrectLevel.M}); } catch { $('#qr').remove(); }
+
+  const showState = () => {
+    $('#state').textContent = quiz.open ? 'Open for players' : 'Closed';
+    const t = $('#toggle'); if (t) t.textContent = quiz.open ? 'Close quiz' : 'Reopen quiz';
+  };
+  showState();
+  onLeave(store.onQuiz(code, q => { if (q){ quiz = q; showState(); } }));
+
+  const lb = $('#lb');
+  const draw = () => {
+    const list = rankPlayers(players);
+    $('#count').textContent = `${list.length} player${list.length === 1 ? '' : 's'}`;
+    $('#done').textContent = `${list.filter(p => p.finishedAt).length} of ${list.length} finished`;
+    $('#empty').style.display = list.length ? 'none' : '';
+    const before = new Map([...lb.children].map(el => [el.dataset.id, el.getBoundingClientRect().top]));
+    lb.innerHTML = list.slice(0, 10).map((p, i) => `<li data-id="${esc(p.id)}" class="${i < 3 ? 'g' + (i + 1) : ''}">
+      <span class="rk">${i + 1}</span><span class="nm">${esc(p.name)}</span>
+      <span class="pg">${p.finishedAt ? 'Finished' : `${Math.min(p.current || 0, n)} / ${n}`}</span>
+      <span class="sc">${(p.score || 0).toLocaleString()}</span></li>`).join('');
+    [...lb.children].forEach(el => {
+      const top = before.get(el.dataset.id);
+      if (top == null) el.animate?.([{opacity: 0, transform: 'translateY(8px)'}, {opacity: 1, transform: 'none'}], {duration: 300});
+      else { const d = top - el.getBoundingClientRect().top; if (d) el.animate?.([{transform: `translateY(${d}px)`}, {transform: 'none'}], {duration: 450, easing: 'cubic-bezier(.2,.8,.2,1)'}); }
+    });
+  };
+  onLeave(store.onPlayers(code, ps => { players = ps; draw(); }));
+
+  if (!isHost) return;
+  $('#copy').onclick = () => copy(url);
+  $('#toggle').onclick = async () => {
+    try { await store.setOpen(code, !quiz.open); quiz.open = !quiz.open; showState(); toast(quiz.open ? 'Quiz reopened' : 'Quiz closed: no new answers'); }
+    catch (err){ toast('Could not change: ' + err.message); }
+  };
+  $('#csv').onclick = () => {
+    const rows = rankPlayers(players).map((p, i) => {
+      const r = {Rank: i + 1, Name: p.name, Score: p.score || 0, Correct: `${p.correct || 0}/${n}`, Status: p.finishedAt ? 'Finished' : `On question ${Math.min((p.current || 0) + 1, n)}`, 'Finished at': p.finishedAt ? new Date(p.finishedAt).toLocaleString() : ''};
+      quiz.questions.forEach((Q, qi) => {
+        const a = p.answers && p.answers['q' + qi];
+        r[`Q${qi + 1}: ${Q.q}`] = !a ? '' : a.c < 0 ? '(no answer) ✗' : `${Q.answers[a.c]} ${a.ok ? '✓' : '✗'}`;
+      });
+      return r;
+    });
+    if (!rows.length) return toast('No players yet');
+    download(Papa.unparse(rows), `quiz-${code}-results.csv`);
+  };
+  $('#podiumBtn').onclick = () => {
+    const top = rankPlayers(players).slice(0, 3);
+    if (!top.length) return toast('No players yet');
+    const step = (p, place) => p ? `<div class="step p${place}"><div class="who">${esc(p.name)}<br><small>${(p.score || 0).toLocaleString()} pts</small></div><div class="blk"><b>${place}</b></div></div>` : `<div class="step p${place}"></div>`;
+    const ov = document.createElement('div');
+    ov.className = 'podium';
+    ov.innerHTML = `<h2>Podium</h2><div class="steps">${step(top[1], 2)}${step(top[0], 1)}${step(top[2], 3)}</div><button class="btn ghost" id="closePod">Close</button>`;
+    document.body.appendChild(ov);
+    const timers = [[3, 300], [2, 1500], [1, 2900]].map(([pl, d]) => setTimeout(() => ov.querySelector('.p' + pl)?.classList.add('show'), d));
+    const close = () => { timers.forEach(clearTimeout); ov.remove(); };
+    ov.querySelector('#closePod').onclick = close;
+    onLeave(close);
+  };
+}
+
+/* ---------- start ---------- */
+(async () => {
+  loadingScreen();
+  try { await initStore(); }
+  catch (err){ return messageScreen('Could not connect', esc(err.message) + '<br>Check your internet connection and the Firebase settings.'); }
+  window.addEventListener('hashchange', route);
+  route();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,21 @@
+question,answer1,answer2,answer3,answer4,correct,time
+What does AI stand for?,Advanced Information,Artificial Intelligence,Apple Internet,Automatic Internet,2,15
+AI sometimes gives wrong answers that sound very confident. What is this called?,Hallucination,Daydreaming,Buffering,Phishing,1,20
+What is a prompt?,The instruction or question you give to an AI,A computer virus,A type of keyboard,A charging cable,1,15
+What does LLM stand for?,Large Language Model,Long Loading Machine,Little Learning Mouse,Low Level Memory,1,15
+Which of these is NOT an AI chatbot?,Claude,ChatGPT,Gemini,Microsoft Paint,4,15
+"Your AI wrote a perfect essay, but it cites a book that doesn't exist. What should you do?",Submit it fast before anyone notices,Check every source yourself,Ask the AI to promise it is true,Blame the Wi-Fi,2,20
+Which prompt will most likely give the best result?,Write something,Help,Write a 3-line funny poem about coffee for students,Do the thing,3,20
+AI models learn patterns from…,Lots of data,Magic,Watching cartoons only,Their horoscope,1,15
+"Is it safe to paste your bank password into an AI chatbot?",Yes always,Only on Fridays,No never,Only if you say please,3,15
+What is a 'token' in AI language models?,A small piece of text the model reads,A bus ticket,A crypto coin you must buy,A secret password,1,20
+Can AI understand images as well as text?,Yes many modern models can,No AI only reads numbers,Only black and white photos,Only cat pictures,1,15
+What does 'training' an AI model mean?,Teaching it from data so it learns patterns,Sending it to the gym,Charging its battery,Installing it on a phone,1,20
+Giving the AI an example of the answer you want is called…,Few-shot prompting,Copy-paste cheating,Screenshotting,Debugging,1,20
+"Which job will AI most likely help with, not fully replace, today?",Writing first drafts of emails,Hugging your grandmother,Eating your lunch,Sleeping for you,1,15
+An AI agent is an AI that can…,Use tools and take steps to finish a task,Only tell jokes,Work without electricity,Spy for the government,1,20
+What is 'bias' in AI?,Unfair results learned from unbalanced data,A type of computer screen,A fast internet connection,A dance move,1,20
+"Before sharing AI-generated content, the best habit is to…",Review and edit it yourself,Post it immediately,Add more emojis,Print it 100 times,1,15
+Which of these is a good use of AI for a student?,Explaining a hard topic in simple words,Writing your exam while you sleep,Pretending to be your teacher,Hacking the school Wi-Fi,1,15
+AI image generators create pictures from…,Text descriptions,Your fingerprints,Old newspapers only,Random noise from your microphone,1,20
+"True or false: AI always knows today's news.",True,False,,,2,10

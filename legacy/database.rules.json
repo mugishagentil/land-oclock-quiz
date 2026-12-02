@@ -1,0 +1,24 @@
+{
+  "rules": {
+    "quizzes": {
+      "$code": {
+        ".read": true,
+        ".write": "auth != null && !data.exists() && newData.child('owner').val() === auth.uid",
+        "open": {
+          ".write": "auth != null && data.parent().child('owner').val() === auth.uid",
+          ".validate": "newData.isBoolean()"
+        }
+      }
+    },
+    "players": {
+      "$code": {
+        ".read": true,
+        "$pid": {
+          ".write": "auth != null && auth.uid === $pid && root.child('quizzes').child($code).exists() && (data.exists() || root.child('quizzes').child($code).child('open').val() === true)",
+          "score": { ".validate": "newData.isNumber() && (!data.exists() || newData.val() >= data.val())" },
+          "name": { ".validate": "newData.isString() && newData.val().length <= 24" }
+        }
+      }
+    }
+  }
+}
