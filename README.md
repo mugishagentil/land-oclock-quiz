@@ -97,3 +97,22 @@ npm run build
 - **The API contract lives in `packages/shared/src/schemas.ts`.** To change a request or response shape, change it there first, in a small PR, and then update both apps.
 - The API validates every response with `out(schema, value)`, so if a response doesn't match the contract (for example, it leaks `isCorrect` to a student), the server returns an error instead of sending the data.
 - The web app validates every response in `src/api/client.ts`.
+
+## Production (Hostinger VPS)
+Live at **https://test.landoclock.com**. The full first-time setup is in [DEPLOY_VPS_PLAN.md](DEPLOY_VPS_PLAN.md).
+
+| Piece | Where |
+|---|---|
+| Code | `~/landoclock-quiz/app` (clone of this repo) |
+| Settings | `~/landoclock-quiz/app/apps/api/.env` (`chmod 600`, never in git) |
+| Web files | `/var/www/test.landoclock.com` (copied by `deploy.sh`) |
+| API | PM2 process `landoclock-quiz-api` on `127.0.0.1:$API_PORT` ([deploy/ecosystem.config.cjs](deploy/ecosystem.config.cjs)) |
+| Nginx | [deploy/nginx/test.landoclock.com.conf](deploy/nginx/test.landoclock.com.conf) |
+| Database | Local PostgreSQL, database `landoclock_quiz` |
+| Backups | `~/landoclock-quiz/backups`, nightly at 02:30, kept 14 days ([deploy/backup.sh](deploy/backup.sh)) |
+
+To update the live site, push to `main` and then run this on the VPS:
+
+```bash
+~/landoclock-quiz/deploy.sh
+```
