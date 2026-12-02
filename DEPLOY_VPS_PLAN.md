@@ -27,6 +27,18 @@ This replaces the Vercel section of `FULLSTACK_PLAN.md` (§8) for this deploymen
 >
 > Nginx is always tested (`nginx -t`) before it reloads.
 
+### Server inspection (Step 1 done, read-only, 2 Dec 2026)
+| Check | Result |
+|---|---|
+| Login | `root`, so `~` = `/root`. Web files are therefore published to **`/var/www/test.landoclock.com`**. |
+| Already installed | Node **24.21**, npm 11.19, PM2 7.0.4 (starts on boot ✔), PostgreSQL **16.15**, Nginx 1.24, Certbot 2.9 (renewal timer active ✔), git, rsync. **Nothing to install.** |
+| Ports in use | 22, 80, 443, 3000, 4000, 4010, 5432 (local), 8000, 8001, 8088. **4100 is free**, so `API_PORT=4100`. |
+| Live sites (Nginx) | agbface.com, api/app/portal/landoclock.com, atlas, themebase.site, property-management. **Nothing uses `test.landoclock.com`.** Current `nginx -t` passes. |
+| PM2 apps | portal-backend, property-management-system, themebase-api (left untouched) |
+| Databases | 9 existing, none named `landoclock_quiz`. Password logins are allowed on 127.0.0.1 only. |
+| Firewall (ufw) | Active. 22/80/443 allowed. **4100 and 5432 stay closed to the internet.** |
+| Resources | 33 GB disk free, ~4 GB RAM available |
+
 ---
 
 ## 1. How it will run
