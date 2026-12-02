@@ -31,7 +31,8 @@ log "Install dependencies"
 # --include=dev: the build needs TypeScript, Vite, tsx and the Prisma CLI even though
 # NODE_ENV=production is loaded from .env. Install scripts are limited to the
 # packages listed under "allowScripts" in package.json (npm ≥ 11.19 blocks the rest).
-npm ci --include=dev --no-audit --no-fund
+# NODE_ENV=production makes npm omit dev packages and --include=dev doesn't override it for `npm ci`.
+NODE_ENV=development npm ci --include=dev --no-audit --no-fund
 
 log "Build shared package"
 npm run build -w @loc/shared
