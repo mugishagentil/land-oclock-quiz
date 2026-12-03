@@ -1,6 +1,8 @@
 # Creators Plan: Sign-up, Google Sign-in, Quiz Builder, Timers and Admin Console
 
-> **Status: built locally (2 Dec 2026): API, web app, tests and a browser check pass. Not deployed yet: follow the deploy plan below.**
+> **Status: built and deployed to https://test.landoclock.com on 2 Dec 2026 (commit `0330472`).** Migration applied, pre-deploy backup `landoclock_quiz-2026-12-02-2138-predeploy.sql.gz`, health check OK, data counts unchanged (1 user, 2 quizzes, 9 players, 143 answers before and after).
+> **Email (3 Dec 2026):** the live site sends through **Gmail** (`landoclockrw@gmail.com`, app password, `smtp.gmail.com:587` with STARTTLS) instead of the Hostinger mailbox planned in §3.5 and D0/D4. Sign-in to Gmail was verified from the VPS. Gmail allows roughly 500 emails a day from one account.
+> **Still to do:** create the Google OAuth client and add `GOOGLE_CLIENT_ID` (D0, D4). Until then the "Continue with Google" button stays hidden.
 > Open decisions in §11 were built with the recommended defaults: publishing needs a confirmed email, suspending closes the person's open quizzes, the home page links to sign-up, all timers are in, 2–4 answers per question, no .xlsx upload and no Turnstile.
 > **Decided:** emails are sent through the **landoclock.com mailbox's SMTP** (Hostinger Email).
 

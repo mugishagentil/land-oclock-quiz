@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { LIMITS, REVEAL_CHOICES, TIMER_CHOICES, type QuizDetail, type UpdateQuizBody } from "@loc/shared";
 import { useUpdateQuiz } from "../../api/hooks";
+import { DateTimePicker } from "../../components/DateTimePicker";
 import { useToast } from "../../components/toast";
 import { Button, cx, gameFieldClass, GameCard, plural } from "../../components/ui";
 
@@ -20,6 +21,12 @@ const zoneName = () => {
   } catch {
     return "your time zone";
   }
+};
+/** The closing time must be in the future and after the opening time. */
+const closesMin = (opensAt: string) => {
+  const now = new Date();
+  const opens = opensAt ? new Date(opensAt) : null;
+  return opens && opens > now ? opens : now;
 };
 const when = (iso: string) => new Date(iso).toLocaleString(undefined, { weekday: "short", day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
 
@@ -103,8 +110,15 @@ export function QuizSettingsCard({ quiz }: { quiz: QuizDetail }) {
           <h3 className="font-extrabold">Open and close automatically</h3>
           <p className="text-sm font-medium text-muted">Optional. Before the opening time the join page counts down; at the closing time the quiz closes by itself.</p>
           <div className="mt-2 grid gap-3 sm:grid-cols-2">
-            <DateField label="Opens at" value={opensAt} onChange={setOpensAt} disabled={archived} />
-            <DateField label="Closes at" value={closesAt} onChange={setClosesAt} disabled={archived} />
+            <DateTimePicker label="Opens at" value={opensAt} onChange={setOpensAt} disabled={archived} placeholder="Open now (no start time)" />
+            <DateTimePicker
+              label="Closes at"
+              value={closesAt}
+              onChange={setClosesAt}
+              disabled={archived}
+              min={closesMin(opensAt)}
+              placeholder="Stays open (no end time)"
+            />
           </div>
           <div className="mt-3 flex flex-wrap items-center gap-2">
             <Button
@@ -159,22 +173,5 @@ export function QuizSettingsCard({ quiz }: { quiz: QuizDetail }) {
         </section>
       </div>
     </GameCard>
-  );
-}
-
-function DateField({ label, value, onChange, disabled }: { label: string; value: string; onChange: (v: string) => void; disabled?: boolean }) {
-  const id = `dt-${label.replace(/\s/g, "")}`;
-  return (
-    <div className="text-sm font-bold">
-      <label htmlFor={id}>{label}</label>
-      <div className="flex gap-1.5">
-        <input id={id} type="datetime-local" value={value} disabled={disabled} onChange={(e) => onChange(e.target.value)} className={cx(gameFieldClass, "min-w-0")} />
-        {value && (
-          <button type="button" disabled={disabled} onClick={() => onChange("")} className="mt-1.5 rounded-[var(--radius-game)] px-2.5 text-muted hover:bg-lavender-2 hover:text-ink" aria-label={`Clear ${label.toLowerCase()}`}>
-            ✕
-          </button>
-        )}
-      </div>
-    </div>
   );
 }

@@ -3,7 +3,7 @@ import { TOKEN_TTL } from "@loc/shared";
 import { appUrl, isTest } from "./env.js";
 
 /**
- * Sends the app's emails through the landoclock.com mailbox (SMTP_* settings, Hostinger Email).
+ * Sends the app's emails over SMTP (SMTP_* settings; the live site uses Gmail with an app password).
  * Without SMTP_HOST (local dev) or in tests, emails are collected in `outbox` and, in dev,
  * printed to the console so the links can be opened by hand.
  */
@@ -18,6 +18,7 @@ function smtp(): Transporter | null {
     host: process.env.SMTP_HOST,
     port,
     secure: port === 465,
+    requireTLS: port === 587, // STARTTLS is mandatory: never send the password in plain text
     auth: { user: process.env.SMTP_USER ?? "", pass: process.env.SMTP_PASS ?? "" },
     connectionTimeout: 10_000,
     greetingTimeout: 10_000,
