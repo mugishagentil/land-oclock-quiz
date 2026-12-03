@@ -28,8 +28,11 @@ else
 fi
 
 pg_dump --no-owner --no-privileges "$DIRECT_URL" | gzip -9 > "$FILE.tmp"
-# a dump with no tables means something is wrong: keep the old files, fail loudly
-if ! gunzip -c "$FILE.tmp" | grep -q 'CREATE TABLE'; then
+# a dump with no tables means something is wrong: keep the old files, fail loudly.
+# (count rather than grep -q: -q stops reading early, gunzip then dies of SIGPIPE and
+# pipefail turns a good dump into a "failure" once the dump is bigger than the pipe buffer)
+TABLES=$(gunzip -c "$FILE.tmp" | grep -c 'CREATE TABLE' || true)
+if [ "${TABLES:-0}" -eq 0 ]; then
   rm -f "$FILE.tmp"
   echo "$(date -Is) BACKUP FAILED: dump contains no tables" >&2
   exit 1
